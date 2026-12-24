@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self';connect-src 'self';object-src 'none';base-uri 'none';form-action 'none';frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' 'wasm-unsafe-eval';connect-src 'self' https://huggingface.co/KirillPo/sentiboard-models/resolve/9a956e320dfc9fbefd5d71725589ffa02b310889/distilbert-1.0-onnx-int8/model.onnx https://huggingface.co/KirillPo/sentiboard-models/resolve/9a956e320dfc9fbefd5d71725589ffa02b310889/distilbert-1.0-onnx-int8/tokenizer.json https://us.aws.cdn.hf.co/redirect-only/;object-src 'none';base-uri 'none';form-action 'none';frame-src 'none'">
 <meta name="referrer" content="no-referrer"><link rel="icon" href="./icon.svg"><title>Analysis Master · Data workspace</title><link rel="stylesheet" href="print.css"><link rel="stylesheet" href="style.css"><script type="module" src="main.js"></script></head>
 <body spellcheck="false"><a href="#workspace" class="skip">Skip to workspace</a><aside><h1><span>◩</span> Analysis Master</h1>
 <button id="create">＋ New project</button>
@@ -8,7 +8,7 @@
 <nav id="projects" aria-label="Projects"></nav>
 <footer><button hidden id="tour">Synthetic demo</button><button id="restore">Restore backup</button><button id="settings">Privacy &amp; storage</button>
 <small id="offline" role="status">Checking offline access…</small></footer></aside>
-<main id="workspace" tabindex="-1"><header><div>Synthetic evaluation only · 0.10.0 / <strong id="crumb">Projects</strong></div><span id="state" role="status">Local only</span></header>
+<main id="workspace" tabindex="-1"><header><div>Synthetic evaluation only · 0.11.0 / <strong id="crumb">Projects</strong></div><span id="state" role="status">Local only</span></header>
 <section id="error" role="alert" hidden><p id="problem"></p><button id="recover">Download recovery</button> <button id="dismiss">Dismiss</button></section>
 <section id="intro"><div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
 <h2>Web beta · No confidential data</h2><h3>Start with a question.</h3><p>Explore a fictional diary study, inspect an excerpt and export your first finding. No model or account required.</p><button class="primary" id="demo">Explore the demo</button> <button id="start">Create a project</button>
@@ -26,8 +26,7 @@
 <div><button id="mix">Integrate evidence</button><p>Compare excerpts and measures for the same cases.</p><span id="mixCount"></span></div>
 <div><button id="long">Diary timelines</button><p>Align repeated entries by person and date.</p></div>
 </div>
-<details id="extras"><summary>Optional tools · local sentiment</summary><p>New sentiment predictions are unavailable while model distribution is under review. No model download is needed for any other analysis.</p>
-<details><summary id="reviewCount">Review history</summary><div id="past"></div></details></details>
+<details id="extras"><summary>Optional tools · local sentiment</summary><button id="sent">Review sentiment · optional</button></details>
 <div class="row finish"><div><h2>3 · Review and export</h2>Check evidence and privacy before sharing.</div><button id="reports">Build report</button></div>
 <div class="row"><h2 id="count">Source notes</h2></div>
 <div id="capacity"></div><div class="grid"><section><input id="find" type="search" placeholder="Search source notes" aria-label="Search source notes"><span id="results" class="sr" role="status"></span><nav id="notes" aria-label="Source notes"></nav><button hidden id="more">Show more</button></section>
@@ -37,6 +36,29 @@
 <dialog id="builder" aria-labelledby="reportTitle"><div class="row"><h2 id="reportTitle">Research report</h2><button id="exitReport">Back to project</button></div><p id="reportStatus" role="alert"></p><div id="reportOptions"></div><div id="paper"></div><div id="delivery"></div></dialog>
 <dialog id="longitudinal" aria-labelledby="longTitle"><div class="row"><h2 id="longTitle">Diary timelines</h2><button id="longClose">Back to project</button></div><div id="longStatus" role="status"></div><div id="longBody"></div></dialog>
 <dialog id="mixed" aria-labelledby="mixTitle"><div class="row"><h2 id="mixTitle">Joint display</h2><button id="mixExit">Back to project</button></div><div id="mixStatus" role="status"></div><div id="mixBody"></div></dialog>
+<dialog id="ai" aria-labelledby="ait">
+<div class="row"><h2 id="ait">Sentiment review</h2><button id="doneAI">Back to project</button></div>
+<p>Experimental · synthetic data only. English only · trained on social media. Sarcasm and mixed feelings can be misread. Never use scores to infer mental state.</p>
+<details id="manager"><summary>English sentiment · SentiBoard</summary>
+<p>Enable once in this browser. Download 79.3 MB from Hugging Face and this site. The hosts receive standard connection information. Your text stays here. English only, experimental, trained on Reddit comments. Allow 160 MB free storage and 1 GB free memory.</p>
+<p id="room"></p><button class="primary" id="enable">Enable English sentiment · 79.3 MB</button><button id="verifyAI">Verify</button> <button id="deleteAI">Remove download</button>
+<progress hidden id="transfer" aria-label="Download progress"></progress>
+<p>KirillPo · DistilBERT int8 · Apache 2.0 · <a href="./MODEL-NOTICE.txt" target="_blank" rel="noopener noreferrer">Model details</a></p></details>
+<div role="status" id="aiStatus"></div>
+<fieldset id="pick"><legend>1 · Choose evidence</legend>
+<div class="row"><label>Source<select id="aiDoc"></select></label><label id="rowLabel">Record<input id="aiRow" type="number" min="1" value="1"></label><label id="colLabel">Field<select id="aiCol"></select></label>
+<label>Language<select id="language"></select></label></div>
+<p>Select a passage or use the whole text. Up to 8,192 UTF-16 units and 504 tokens. Other languages and mixed-language texts unsupported.</p>
+<textarea id="passage" aria-label="Evidence" rows="4" readonly></textarea>
+<button class="primary" id="infer">Analyse locally</button></fieldset>
+<button hidden id="stopAI">Cancel</button>
+<section hidden id="prediction"><h3 id="winner"></h3><pre id="excerpt"></pre><div id="bars"></div><p id="uncertainty"></p>
+<details><summary>Exact evidence and provenance</summary><pre id="origin"></pre></details>
+<h3>2 · Record your decision</h3>
+<label>Review<select id="verdict"><option value="">Choose…</option><option>Accept</option><option>Abstain</option><option>Reject</option><option>Change to positive</option><option>Change to neutral</option><option>Change to negative</option></select></label>
+<label>Saved reviews require version 0.11 or later. Review rationale<input id="rationale" maxlength="1000"></label>
+<button class="primary" id="keep">Save review</button> <button id="discardAI">Discard</button></section>
+<details><summary id="reviewCount">Review history</summary><div id="past"></div></details></dialog>
 <dialog id="lab" aria-labelledby="labName"><div class="row"><h2 id="labName">Quantitative analysis</h2><strong id="labProject"></strong><button id="labExit">Back to project</button></div>
 <div id="labStatus" role="status"></div><div id="labGrid"><section id="controls"></section><section id="result" aria-label="Analysis result"></section></div></dialog>
 <dialog id="studio" aria-labelledby="studioName"><div class="row"><div><h2 id="studioName">Qualitative analysis</h2><strong id="studyName"></strong></div><button id="leave">Back to project</button></div><nav aria-label="Analysis tools" id="tools"></nav><div id="feedback" role="status"></div><section id="stage"></section><footer id="qlimit"></footer></dialog>

@@ -104,7 +104,7 @@ function show(b, id, key) {
     mount(b, apply);
     studio(b, apply);
     lab(b, apply);
-    local(b);
+    local(b, apply);
     integrate(b, apply);
     diary(b, apply);
     reportBuilder(b, async () => {

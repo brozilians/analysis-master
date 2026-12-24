@@ -123,7 +123,7 @@ export function validate(b) {
 export const limit = 32 * 1024 * 1024;
 export async function pack(book) {
     validate(book);
-    const schema = book.events.some(e => e.kind === 'agreement' || (e.kind === 'code' || e.kind === 'theme') && (JSON.parse(e.text).provenance || JSON.parse(e.text).framework)) ? 8 : book.events.some(e => e.kind === 'panel') ? 7 : book.events.some(e => e.kind === 'integration') ? 6 : book.events.some(e => e.kind === 'sentiment') ? 5 : book.events.some(e => e.kind === 'analysis') ? 4 : book.events.some(e => kinds.includes(e.kind)) ? 3 : book.events.some(e => e.kind === 'source') ? 2 : 1;
+    const schema = book.events.some(e => e.kind === 'sentiment' && JSON.parse(e.text).model === sentiboard) ? 9 : book.events.some(e => e.kind === 'agreement' || (e.kind === 'code' || e.kind === 'theme') && (JSON.parse(e.text).provenance || JSON.parse(e.text).framework)) ? 8 : book.events.some(e => e.kind === 'panel') ? 7 : book.events.some(e => e.kind === 'integration') ? 6 : book.events.some(e => e.kind === 'sentiment') ? 5 : book.events.some(e => e.kind === 'analysis') ? 4 : book.events.some(e => kinds.includes(e.kind)) ? 3 : book.events.some(e => e.kind === 'source') ? 2 : 1;
     const raw = JSON.stringify({ app: 'Analysis Master', schema, sha256: await digest(JSON.stringify(book)), book });
     if (new Blob([raw]).size > limit)
         throw Error('Project exceeds 32 MiB. Download your draft and shorten it before saving.');
@@ -133,7 +133,7 @@ export async function unpack(raw) {
     if (new Blob([raw]).size > limit)
         throw Error('Backup exceeds 32 MiB');
     const data = JSON.parse(raw);
-    if (data.app !== 'Analysis Master' || ![1, 2, 3, 4, 5, 6, 7, 8].includes(data.schema))
+    if (data.app !== 'Analysis Master' || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(data.schema))
         throw Error('Unsupported backup version');
     if (await pack(data.book) !== JSON.stringify(data))
         throw Error('Backup integrity check failed');
@@ -150,11 +150,13 @@ const oldModel = 'Xenova/distilbert-base-multilingual-cased-sentiments-student@9
 const oldLanguages = 'en ar de es fr ja zh id hi it ms pt'.split(' ');
 export const labels = ['positive', 'neutral', 'negative'];
 export function meanScores(v) {
-    return labels.map((_, i) => v.chunks.reduce((s, c, j) => s + c[i] * Math.min(510, v.tokens - j * 510) / v.tokens, 0));
+    const width = v.model === sentiboard ? 126 : 510;
+    return labels.map((_, i) => v.chunks.reduce((s, c, j) => s + c[i] * Math.min(width, v.tokens - j * width) / v.tokens, 0));
 }
 function validReview(v) {
-    return ((v.model === model && languages.includes(v.language)) || (v.model === oldModel && oldLanguages.includes(v.language))) && typeof v.reason === 'string' && v.reason.trim() && v.reason.length <= 1000 && ['Accept', 'Reject', 'Abstain', ...labels.map(x => 'Change to ' + x)].includes(v.decision) && Number.isInteger(v.tokens) && v.tokens > 0 && v.tokens <= 2040 && Array.isArray(v.chunks) && v.chunks.length === Math.ceil(v.tokens / 510) && v.chunks.every((c) => Array.isArray(c) && c.length === 3 && c.every(x => Number.isFinite(x) && x >= 0 && x <= 1) && Math.abs(c.reduce((a, b) => a + b) - 1) < 1e-6);
+    return (((v.model === model || v.model === sentiboard) && languages.includes(v.language)) || (v.model === oldModel && oldLanguages.includes(v.language))) && typeof v.reason === 'string' && v.reason.trim() && v.reason.length <= 1000 && ['Accept', 'Reject', 'Abstain', ...labels.map(x => 'Change to ' + x)].includes(v.decision) && Number.isInteger(v.tokens) && v.tokens > 0 && v.tokens <= (v.model === sentiboard ? 504 : 2040) && Array.isArray(v.chunks) && v.chunks.length === Math.ceil(v.tokens / (v.model === sentiboard ? 126 : 510)) && v.chunks.every((c) => Array.isArray(c) && c.length === 3 && c.every(x => Number.isFinite(x) && x >= 0 && x <= 1) && Math.abs(c.reduce((a, b) => a + b) - 1) < 1e-6);
 }
 export const weights = '046f7e4cc46b399558fa9b2de966f6b0d42c69e4b01f582bfb4099b01a0bb5d7';
 export const model = 'Xenova/twitter-roberta-base-sentiment-latest@f3ec4d0925f90c3ca7ee7814f52d6ee7cf180445 · q8 ' + weights + ' · ORT Web 1.22.0 WASM CPU · HF tokenizers 0.1.1 · mean softmax 510 v1 · positive neutral negative';
 export const languages = ['en'];
+export const sentiboard = 'KirillPo/sentiboard-models@9a956e320dfc9fbefd5d71725589ffa02b310889 · distilbert-1.0-onnx-int8 · SHA-256 46d83de03b437d1c2be1e034d060105c0c3836b82d16d5d3a64c7c6c2e9d5126 · tokenizer 79ea220416a57ca8acdf069d71875d5d2ddadef66021aeb6c120a7c546c04344 · ORT Web 1.22.0 CPU · HF tokenizers 0.1.1 · token-weighted mean softmax 126 v1 · positive neutral negative';

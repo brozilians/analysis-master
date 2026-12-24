@@ -138,7 +138,7 @@ export async function compile(b, choice) {
         sections.push(s);
     }
     ok(!selected.size, 'Choose excerpts only from selected findings.');
-    const manifest = { software: 'Analysis Master 0.10.0', engine, modelsUsed: [], project: b.id, questionRevision: question.id, title: choice.title, question: choice.prose ? question.text : '', policy: { prose: choice.prose, identifiers: choice.identifiers, quotations: sections.reduce((n, s) => n + s.quotes.length, 0) }, sources: [...sources.values()], replay: 'Restore the separate project backup. Match immutable revision IDs and mapping fingerprints. Reselect the headings, disclosures and excerpts recorded here. The manifest excludes raw dictionaries.', mappings: [...maps.values()], revisions: refs, sections, omitted: entries.length - sections.length };
+    const manifest = { software: 'Analysis Master 0.11.0', engine, modelsUsed: [], project: b.id, questionRevision: question.id, title: choice.title, question: choice.prose ? question.text : '', policy: { prose: choice.prose, identifiers: choice.identifiers, quotations: sections.reduce((n, s) => n + s.quotes.length, 0) }, sources: [...sources.values()], replay: 'Restore the separate project backup. Match immutable revision IDs and mapping fingerprints. Reselect the headings, disclosures and excerpts recorded here. The manifest excludes raw dictionaries.', mappings: [...maps.values()], revisions: refs, sections, omitted: entries.length - sections.length };
     ok(new Blob([JSON.stringify(manifest)]).size < 2000000, 'Choose fewer results or excerpts.');
     return manifest;
 }

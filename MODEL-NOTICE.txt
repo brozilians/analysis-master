@@ -1,0 +1,8 @@
+SentiBoard by KirillPo, distilbert-1.0-onnx-int8, Apache License 2.0.
+https://huggingface.co/KirillPo/sentiboard-models/tree/9a956e320dfc9fbefd5d71725589ffa02b310889/distilbert-1.0-onnx-int8
+No weights or model vocabulary are distributed here. Downloaded files are used unchanged.
+Base model https://huggingface.co/distilbert/distilbert-base-uncased (Apache-2.0)
+Training set as reported by the author https://huggingface.co/datasets/google-research-datasets/go_emotions/tree/add4922 (Apache-2.0 metadata). No raw Reddit content is bundled.
+See APACHE-2.0.txt. No endorsement. Experimental English social-media sentiment. No psychological interpretation.
+ONNX Runtime Web 1.22.0 · ORT-LICENSE and ORT-ThirdPartyNotices.txt
+Hugging Face tokenizers 0.1.1 · TOKENIZER-LICENSE
