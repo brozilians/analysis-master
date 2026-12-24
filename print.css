@@ -1,0 +1,30 @@
+.paper{box-sizing:border-box;background:#fff;color:#18303b;font:16px/1.55 system-ui,sans-serif;max-width:960px;margin:auto;padding:clamp(14px,4vw,50px);overflow-wrap:anywhere}
+.paper h1,.paper h2,.paper h3{font-family:Georgia,serif;color:#133945;line-height:1.16;font-weight:400;letter-spacing:normal;text-transform:none;margin:.4em 0}
+.paper h1{font-size:clamp(28px,4vw,40px)}
+.paper h2{font-size:27px}
+.paper h3{font-size:19px}
+.paper section{border:0;border-top:1px solid #abc8c6;background:white;margin:26px 0;padding:20px 0 0;border-radius:0}
+.paper .eyebrow{font:bold 12px/1.6 system-ui,sans-serif;color:#086358;letter-spacing:.1em;text-transform:uppercase}
+.paper .lede{font:20px/1.5 Georgia,serif;background:#ecf6f2;border-left:4px solid #117768;padding:14px 18px}
+.paper p,.paper blockquote{white-space:pre-wrap;margin:12px 0}
+.paper blockquote{border-left:3px solid #197668;padding:5px 16px;font:19px/1.5 Georgia,serif;white-space:pre-wrap}
+.paper .fine{font-size:13px;color:#445e67}
+.paper .wrap{overflow:auto}
+.paper table{width:100%;font-size:14px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.paper caption{text-align:left;font-weight:bold;padding:10px 0}
+.paper td,.paper th{padding:8px;text-align:right;border-bottom:1px solid #d1dfdf;line-height:1.35}
+.paper th{background:#e6f2f0;color:#14574d}
+.paper td:first-child,.paper th:first-child{text-align:left}
+.paper svg{display:block;width:100%;max-width:660px;margin:16px auto}
+@media print{body{margin:0}.paper{font-size:10.5pt;padding:0;max-width:none}.paper .wrap{overflow:visible}.paper table{font-size:9pt;table-layout:fixed}.paper td,.paper th{padding:4pt}.paper tr,.paper svg,.paper blockquote{break-inside:avoid}.paper h2,.paper caption,.paper .eyebrow{break-after:avoid}.paper h1{font-size:24pt}.paper h2{font-size:17pt}@page{margin:16mm}}
+@media print{
+ .paper section.result+.result{break-before:page}
+ .paper section{margin-top:12px;padding-top:10px}
+ .paper p,.paper blockquote{margin:6px 0}
+ .paper .fine{font-size:8.5pt}
+ .paper blockquote{font-size:12pt;break-after:avoid}
+ .paper .lede{font-size:13pt;padding:10px}
+ .paper svg{max-width:480px;margin:10px auto}
+ .paper .scope{break-inside:avoid}
+ .paper td,.paper th{padding:3pt}
+}
