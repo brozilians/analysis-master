@@ -111,6 +111,21 @@ export async function compile(b, choice) {
             await mapping(p.ratings);
             const x = build(ix, p), t = x.total;
             const linked = p.run ? (await quant(ix.get(p.run, 'analysis'))).a : null;
+            if (v.reviews) {
+                const review = new Map(v.reviews.map(y => [y.record, y.label]));
+                s.notes.push('Human review · ' + v.stance + ' · ' + review.size + ' reviewed of ' + t.paired + ' eligible pairs. One response per participant. No automated judgement.');
+                if (choice.prose)
+                    s.notes.push(v.note);
+                sheet('Question comparison', ['Group', 'People', 'Paired', 'Mean', 'Consistent', 'Contrary', 'Unclear', 'Pending', 'Incomplete'], x.groups.map((g, i) => {
+                    const labels = x.rows.filter(r => r.group === g.group).map(r => review.get(r.measureRecord));
+                    return [choice.identifiers ? String(g.group ?? 'Unassigned') : 'Group ' + (i + 1), g.participants, g.paired, g.mean, ...['Consistent', 'Contrary', 'Unclear'].map(l => labels.filter(y => y === l).length), g.paired - labels.filter(Boolean).length, g.participants - g.paired];
+                }));
+                if (choice.identifiers)
+                    sheet('Case audit', ['ID', 'Record', 'Value', 'Review'], x.rows.map(r => [r.id, r.measureRecord, r.measure?.state === 'valid' ? Number(r.measure.value) : null, review.get(r.measureRecord) ?? (r.denominator && r.measure?.state === 'valid' ? 'Pending' : 'Incomplete')]));
+                refs.push({ ...revision, plan: p, signature: await hashResult(x) });
+                sections.push(s);
+                continue;
+            }
             s.notes.push('Reviewed relationship · ' + v.stance + '. ' + t.present + ' of ' + t.observed + ' participants with usable text had linked evidence. ' + t.excerpts + ' excerpts in ' + t.covered + ' of ' + t.documents + ' diary records.');
             if (choice.prose)
                 s.notes.push(v.note);
@@ -138,7 +153,7 @@ export async function compile(b, choice) {
         sections.push(s);
     }
     ok(!selected.size, 'Choose excerpts only from selected findings.');
-    const manifest = { software: 'Analysis Master 0.12.0', engine, modelsUsed: [], project: b.id, questionRevision: question.id, title: choice.title, question: choice.prose ? question.text : '', policy: { prose: choice.prose, identifiers: choice.identifiers, quotations: sections.reduce((n, s) => n + s.quotes.length, 0) }, sources: [...sources.values()], replay: 'Restore the separate project backup. Match immutable revision IDs and mapping fingerprints. Reselect the headings, disclosures and excerpts recorded here. The manifest excludes raw dictionaries.', mappings: [...maps.values()], revisions: refs, sections, omitted: entries.length - sections.length };
+    const manifest = { software: 'Analysis Master 0.13.1', engine, modelsUsed: [], project: b.id, questionRevision: question.id, title: choice.title, question: choice.prose ? question.text : '', policy: { prose: choice.prose, identifiers: choice.identifiers, quotations: sections.reduce((n, s) => n + s.quotes.length, 0) }, sources: [...sources.values()], replay: 'Restore the separate project backup. Match immutable revision IDs and mapping fingerprints. Reselect the headings, disclosures and excerpts recorded here. The manifest excludes raw dictionaries.', mappings: [...maps.values()], revisions: refs, sections, omitted: entries.length - sections.length };
     ok(new Blob([JSON.stringify(manifest)]).size < 2000000, 'Choose fewer results or excerpts.');
     return manifest;
 }

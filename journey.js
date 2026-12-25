@@ -1,4 +1,5 @@
-import { catalogue } from './report.js';
+import { materialize } from './table.js';
+import { catalogue, compile } from './report.js';
 import { build } from './joint.js';
 import { value } from './qual.js';
 const el = (id) => document.getElementById(id);
@@ -55,12 +56,13 @@ export function preparePlan(note, s) {
     };
 }
 let slot = '', step = 1;
-export function journey(b, id) {
+import { survey } from './survey.js';
+export function journey(b, id, apply) {
     if (slot !== id) {
         step = 1;
         slot = id;
     }
-    const { ix, question: q, entries } = catalogue(b), codes = ix.active(), a = decode(q.method), pure = a[0] === 'Quantitative';
+    const { ix, question: q, entries } = catalogue(b), codes = ix.active(), a = decode(q.method), pure = a[0].trim().toLowerCase() === 'quantitative';
     el('method').replaceChildren();
     add(el('method'), 'strong', a[0] || 'Undecided');
     keys.forEach((k, i) => { if (a[i + 1]) {
@@ -78,10 +80,54 @@ export function journey(b, id) {
         x.click();
         setTimeout(() => URL.revokeObjectURL(x.href), 5000);
     };
+    el('survey').replaceChildren();
+    const primary = pure ? 'quant' : a[0].trim().toLowerCase() === 'qualitative' ? 'coding' : 'mix';
+    const options = entries.filter(x => x.e.kind === 'integration' && !x.reason);
+    const combined = primary === 'mix' && survey(b, apply, id);
+    const handlers = new Map();
+    const dock = el('dock');
+    el('crumb').textContent = (a[0] || 'Study') + ' · ' + id.slice(0, 8);
+    el('raters').textContent = 'Compare manual coders · Cohen’s κ';
+    el('s5').classList.toggle('numericOnly', pure);
+    el('s4').classList.toggle('numericOnly', pure);
+    el('s2').querySelector('p').textContent = 'Drop one CSV, XLSX, TXT, DOCX or JSON here or choose Import data. ' + (primary === 'mix' ? 'Use one survey with ID, numeric and text columns, or two tables matched on participant ID. Map ID and field types before importing.' : pure ? 'Check numeric types and missing values.' : 'Map open responses as text and preserve participant IDs.');
+    el('s4').querySelector('.paths').setAttribute('aria-label', 'Other workspaces');
+    const tools = ['coding', 'quant', 'mix', 'long'];
+    const labels = ['Coding workspace', 'Statistics', 'Link two tables', 'Diary timelines'];
+    tools.forEach((k, i) => { el(k).textContent = labels[i]; });
+    function undock() {
+        for (const d of dock.querySelectorAll('dialog')) {
+            if (d.id === 'lab')
+                el('labExit').click();
+            else
+                d.close();
+            document.body.append(d);
+        }
+    }
+    for (const k of ['coding', 'quant', 'mix']) {
+        const btn = el(k), fn = btn.onclick;
+        btn.onclick = function (e) { undock(); return fn.call(this, e); };
+        btn.classList.toggle('primary', k === primary && !combined);
+        handlers.set(k, () => fn.call(btn, new PointerEvent('click')));
+        btn.parentElement.style.order = k === primary ? '-1' : '0';
+    }
+    function embed() {
+        if (primary === 'mix' && (combined || options.length))
+            return;
+        const btn = el(primary), d = el(primary === 'quant' ? 'lab' : primary === 'coding' ? 'studio' : 'mixed');
+        dock.append(d);
+        handlers.get(primary)();
+    }
     const names5 = ['Study setup', 'Load data', 'Codebook', 'Analyse', 'Evaluate'];
     const status = [q.text ? 'Question saved' : 'Add question', ix.list('source').length + ix.list('note').length + ' sources', pure ? 'Optional' : codes.length + ' active codes', entries.length + ' saved results', entries.filter(x => x.reason).length + ' flagged'];
-    const tips = ['Check the question and design. Edit project to import a setup.', 'Confirm keys and missing values for each source.', 'Define what counts before coding passages.', 'Select a workspace to inspect or create evidence.', 'Check discrepancies, assumptions and source links before export.'];
+    const tips = ['Check the question and design. Use Edit study to review or import the protocol.', 'Confirm keys and missing values for each source.', 'Define what counts before coding passages.', primary === 'mix' ? 'Match each measure to the same person’s words.' : primary === 'quant' ? 'Check the sample and exclusions before interpreting a result.' : 'Select text, assign a code and review the exact passage.', 'Check discrepancies, assumptions and source links before export.'];
     function go(n, focus = true) {
+        if (focus || n !== 4)
+            undock();
+        if (n === 5)
+            void refreshSummary();
+        if (n === 4 && !document.querySelector('dialog:modal') && !dock.querySelector('dialog[open]'))
+            embed();
         step = n;
         el('steps').replaceChildren();
         names5.forEach((name, i) => {
@@ -106,8 +152,13 @@ export function journey(b, id) {
             window.scrollTo(0, 0);
         }
     }
-    go(step, false);
     el('skipCode').textContent = pure ? 'Quantitative study · no codes required. Continue to Analyse.' : 'Browse the current definitions. Edits retain previous revisions.';
+    const filters = el('themes13');
+    filters.replaceChildren();
+    for (const e of codes.filter(x => !value(x).parent)) {
+        add(filters, 'button', e.title).onclick = () => { field('lookup').value = e.title; cards(); };
+    }
+    add(filters, 'button', 'All codes').onclick = () => { field('lookup').value = ''; cards(); };
     function cards() {
         const root = el('cards');
         root.replaceChildren();
@@ -133,6 +184,128 @@ export function journey(b, id) {
     field('lookup').value = '';
     field('lookup').oninput = cards;
     cards();
+    const records = el('dataRows');
+    records.replaceChildren();
+    const sources = ix.list('source');
+    if (sources.length) {
+        const file = add(add(records, 'label', 'Preview table'), 'select');
+        for (const source of sources)
+            add(file, 'option', source.title).value = source.id;
+        const box = add(records, 'article');
+        function preview() {
+            box.replaceChildren();
+            const g = ix.src(ix.get(file.value)).grid, m = ix.recipe(ix.heads.get('map-' + file.value)), t = materialize(g, m);
+            add(box, 'b', t.included.length + ' included / ' + g.rows.length + ' records · ' + t.excluded.length + ' filtered');
+            add(box, 'p', m.person < 0 ? 'Participant key unmapped' : m.columns[m.person].label + (m.session >= 0 ? ' + ' + m.columns[m.session].label : '') + ' · ' + t.duplicates.length + ' duplicate keys · ' + t.missing.length + ' missing keys');
+            const find = add(add(box, 'label', 'Find a participant or response'), 'input');
+            const area = add(box, 'div');
+            area.className = 'scroll';
+            area.tabIndex = 0;
+            function rows() {
+                area.replaceChildren();
+                const table = add(area, 'table'), tr = add(add(table, 'thead'), 'tr');
+                for (const c of m.columns)
+                    add(tr, 'th', c.label + ' · ' + c.type);
+                const body = add(table, 'tbody');
+                const hits = t.included.filter(i => !find.value || g.rows[i].some(v => String(v).toLowerCase().includes(find.value.toLowerCase())));
+                for (const i of hits.slice(0, 25)) {
+                    const row = add(body, 'tr');
+                    t.rows[i].forEach(c => add(row, 'td', c.state === 'valid' ? String(c.value).slice(0, 280) : c.state));
+                }
+                add(table, 'caption', 'First ' + Math.min(25, hits.length) + ' of ' + hits.length + ' matches · up to 280 characters per cell');
+            }
+            find.oninput = rows;
+            rows();
+        }
+        file.onchange = preview;
+        preview();
+    }
+    const definitions = el('definitions');
+    definitions.replaceChildren();
+    if (sources.length) {
+        add(definitions, 'h2', 'Questionnaire & mapped fields');
+        for (const e of sources) {
+            const r = ix.recipe(ix.heads.get('map-' + e.id));
+            const cards = add(definitions, 'div');
+            cards.className = 'tiles';
+            for (const [j, c] of r.columns.slice(0, 12).entries()) {
+                const card = add(cards, 'article');
+                add(card, 'h2', e.title);
+                add(card, 'b', c.label);
+                add(card, 'p', j === r.person ? 'Participant key' : j === r.session ? 'Session key' : c.type + (c.min || c.max ? ' · ' + (c.min || 'unbounded') + ' to ' + (c.max || 'unbounded') : ''));
+            }
+            if (r.columns.length > 12)
+                add(definitions, 'p', 'Showing the first 12 fields. Open Load data for the full dictionary.');
+        }
+    }
+    const summary = el('summary13');
+    summary.replaceChildren();
+    if (primary === 'mix' && options.length) {
+        for (const { e: last } of options.slice(-4)) {
+            const d = value(last), j = build(ix, d.plan);
+            const box = add(summary, 'article');
+            add(box, 'h2', last.title + ' · ' + d.stance);
+            add(box, 'p', d.note);
+            add(box, 'b', 'Paired mean · ' + j.measure + ' = ' + (j.total.mean === null ? 'unavailable' : Number(j.total.mean.toPrecision(6))) + ' · ' + j.total.paired + ' of ' + j.total.participants + ' participants');
+            if (d.reviews)
+                add(box, 'p', d.reviews.length + ' reviewed · ' + d.reviews.filter(x => x.label === 'Contrary').length + ' contrary · ' + (j.total.paired - d.reviews.length) + ' pending · ' + (j.total.participants - j.total.paired) + ' incomplete');
+            else
+                add(box, 'p', 'This joint display includes people with usable diary text and a valid measure. Statistics below follow their own table and exclusion rules.');
+        }
+    }
+    const theme = entries.find(x => !x.reason && x.e.kind === 'theme');
+    if (theme && primary !== 'quant') {
+        const t = value(theme.e), box = add(summary, 'article');
+        add(box, 'h2', theme.e.title);
+        add(box, 'p', t.description);
+        for (const l of t.links.slice(0, 4)) {
+            const x = value(ix.get(l.assignment)), d = ix.checkAnchor(x);
+            const btn = add(box, 'button', l.stance + ' · ' + (d.person || d.label) + ' — ' + x.quote);
+            btn.onclick = () => { el('coding').dataset.assignment = l.assignment; el('coding').click(); };
+        }
+    }
+    if (primary === 'quant') {
+        const box = add(summary, 'article');
+        add(box, 'h2', 'Unit and missingness review');
+        for (const e of sources) {
+            const m = ix.recipe(ix.heads.get('map-' + e.id)), t = materialize(ix.src(e).grid, m);
+            const ids = t.included.map(i => m.person < 0 ? null : t.rows[i][m.person].value).filter(x => x !== null);
+            add(box, 'p', e.title + ' · ' + t.included.length + ' records · ' + (m.person < 0 ? 'no participant key' : new Set(ids).size + ' distinct participant values · ' + (ids.length - new Set(ids).size) + ' repeated records') + ' · ' + t.missing.length + ' missing keys');
+            for (const [j, c] of m.columns.entries())
+                if (c.type === 'number') {
+                    const n = t.included.filter(i => t.rows[i][j].state === 'valid').length;
+                    add(box, 'b', c.label + ' · ' + n + ' usable / ' + t.included.length + ' included');
+                }
+        }
+        add(box, 'p', 'Repeated records need a paired or diary design. Inspect exclusions and assumptions before including results.');
+    }
+    async function refreshSummary() {
+        const linked = primary === 'mix' && options.length ? value(options[options.length - 1].e).plan.run : '';
+        const e = entries.findLast(x => !x.reason && x.e.kind === 'analysis' && (!linked || x.e.id === linked))?.e;
+        if (!e || primary === 'coding' || summary.querySelector('.replay'))
+            return;
+        const box = add(summary, 'article');
+        box.className = 'replay';
+        add(box, 'h2', 'Checking saved analysis…');
+        try {
+            const m = await compile(b, { title: 'Internal review', ids: [e.id], quotes: [], prose: false, identifiers: false, labels: { [e.id]: 'Estimate' } });
+            const result = m.sections[0];
+            box.replaceChildren();
+            add(box, 'h2', 'Reproduced · ' + e.title);
+            for (const note of result.notes)
+                add(box, 'p', note);
+            const line = add(box, 'div');
+            line.className = 'tiles';
+            for (const [name, v] of result.tables[0].rows.slice(0, 6)) {
+                const cell = add(line, 'article');
+                add(cell, 'h2', String(name));
+                add(cell, 'strong', typeof v === 'number' ? String(Number(v.toPrecision(5))) : String(v ?? 'Undefined'));
+            }
+        }
+        catch (err) {
+            box.textContent = 'Reproduction unavailable. ' + String(err);
+        }
+    }
     const checks = el('checks');
     checks.replaceChildren();
     if (!entries.length)
@@ -142,19 +315,32 @@ export function journey(b, id) {
         add(box, 'b', e.title);
         add(box, 'p', reason || { theme: 'Check exact excerpts and negative cases', analysis: 'Check eligibility, design and assumptions', panel: 'Check alignment and missing periods', integration: value(e).stance + ' · ' + value(e).note }[e.kind]);
         const target = { theme: 'coding', analysis: 'quant', panel: 'long', integration: 'mix' }[e.kind];
-        add(box, 'button', 'Review ' + e.kind + ' workspace').onclick = () => el(target).click();
+        if (e.kind === 'integration' && value(e).reviews) {
+            if (!reason)
+                add(box, 'button', 'Review this question').onclick = () => { go(4); el('survey').dispatchEvent(new CustomEvent('review', { detail: e.id })); };
+        }
+        else
+            add(box, 'button', 'Review ' + e.kind + ' workspace').onclick = () => el(target).click();
     }
     const root = el('matrix');
     root.replaceChildren();
-    const options = entries.filter(x => x.e.kind === 'integration' && !x.reason);
-    const primary = pure ? 'quant' : a[0] === 'Qualitative' ? 'coding' : 'mix';
+    go(step, false);
     for (const k of ['coding', 'quant', 'mix'])
-        el(k).classList.toggle('primary', k === primary);
-    if (!options.length)
+        el(k).classList.toggle('primary', k === primary && !combined);
+    if (primary !== 'mix' || combined && !options.some(x => !value(x.e).reviews))
         return;
-    add(root, 'h2', 'How do measures and comments compare?');
+    if (!options.length) {
+        if (sources.length) {
+            const box = add(root, 'article');
+            add(box, 'h2', 'Prepare the comparison');
+            add(box, 'p', sources.length + ' source tables · ' + ix.list('assignment').length + ' coding decisions · ' + ix.list('analysis').length + ' statistical runs');
+            add(box, 'p', 'Use Coding workspace to mark the passages. Save a summary for the numeric variable in Statistics. Then link the tables below by participant, selecting the exact comment field and matching measure.');
+        }
+        return;
+    }
+    add(root, 'h3', q.text || 'How do measures and comments compare?');
     const pick = add(add(root, 'label', 'Saved comparison'), 'select'), pane = add(root, 'div');
-    for (const { e } of options.reverse())
+    for (const { e } of [...options].reverse().filter(x => !value(x.e).reviews))
         add(pick, 'option', e.title + ' · ' + e.id.slice(0, 6)).value = e.id;
     function display() {
         pane.replaceChildren();
@@ -162,23 +348,59 @@ export function journey(b, id) {
         const group = add(add(pane, 'label', 'Filter group'), 'select');
         add(group, 'option', 'All groups');
         j.groups.forEach(g => add(group, 'option', String(g.group ?? 'Missing')));
+        const stance = add(add(pane, 'label', 'Evidence'), 'select');
+        for (const item of ['All participants', 'Support', 'Contrary', 'Uncertain', 'No text'])
+            add(stance, 'option', item);
         const rows = add(pane, 'div');
+        const review = add(pane, 'details');
+        add(review, 'summary', 'Linkage and counting rules');
+        add(review, 'p', j.text + ' × ' + j.measure + ' · ' + j.focus + ' · source revisions ' + j.diary.id + ' / ' + j.ratings.id);
+        add(review, 'p', 'Each participant contributes one valid measure to the paired mean if any eligible text is available. The stance filter selects participants, retaining all their excerpts. Overlapping assignments count separately. A zero count means no linked excerpts. Missing text has no count.');
+        add(review, 'p', 'Text table only · ' + (j.onlyDiary.join(', ') || 'none') + ' / Numeric table only · ' + (j.onlyMeasure.join(', ') || 'none') + ' / Summary result · ' + (d.plan.run || 'none'));
         function draw() {
             rows.replaceChildren();
-            for (const r of j.rows) {
+            const filtered = j.rows.filter(r => (!group.selectedIndex || r.group === j.groups[group.selectedIndex - 1].group) && (!stance.selectedIndex || (stance.value === 'No text' ? r.count === null : r.evidence.some(x => x.stance === stance.value))));
+            const valid = filtered.filter(r => r.measure?.state === 'valid' && r.denominator);
+            const n = valid.length, mean = n ? valid.reduce((s, r) => s + Number(r.measure.value) / n, 0) : null;
+            const max = Math.max(1, ...j.rows.map(r => Math.abs(Number(r.measure?.value) || 0)));
+            const band = add(rows, 'div');
+            band.className = 'tiles';
+            for (const [title, val] of [['People', filtered.length], ['Paired with text', n], ['Mean ' + j.measure, mean === null ? '—' : Number(mean.toPrecision(5))], ['Contrary excerpts', filtered.flatMap(r => r.evidence).filter(x => x.stance === 'Contrary').length]]) {
+                const card = add(band, 'article');
+                add(card, 'h2', String(title));
+                add(card, 'strong', String(val));
+            }
+            add(rows, 'p', j.diary.name + ' × ' + j.ratings.name + ' · matched on ' + j.diary.key + ' · mean uses one valid measure per person with usable text');
+            for (const r of filtered) {
                 if (group.selectedIndex && r.group !== j.groups[group.selectedIndex - 1].group)
                     continue;
                 const line = add(rows, 'article');
                 line.className = 'caseLine';
                 add(line, 'b', r.id + ' · ' + (r.group ?? '—'));
                 add(line, 'strong', j.measure + ' · ' + (r.measure?.state === 'valid' ? r.measure.value : r.measure?.state || 'unmatched'));
+                if (r.measure?.state === 'valid' && j.rows.every(y => y.measure?.state !== 'valid' || Number(y.measure.value) >= 0)) {
+                    const bar = add(line.querySelector('strong'), 'meter');
+                    bar.max = max;
+                    bar.value = Number(r.measure.value);
+                    bar.setAttribute('aria-label', j.measure + ' for ' + r.id);
+                }
                 const col = add(line, 'div');
                 add(col, 'b', j.focus + ' · ' + (r.count ?? 'No text'));
-                for (const x of r.evidence)
-                    add(col, 'div', x.anchor.quote + '  ·  ' + x.stance + ' / row ' + (x.anchor.row + 1));
+                for (const x of r.evidence) {
+                    const btn = add(col, 'button', x.anchor.quote + '  ·  ' + x.stance + ' / row ' + (x.anchor.row + 1));
+                    if (x.stance === 'Contrary')
+                        btn.className = 'contrary';
+                    btn.onclick = () => { el('coding').dataset.assignment = x.assignment; el('coding').click(); };
+                }
+                for (const rec of r.records.filter(x => x.usable)) {
+                    const full = add(col, 'details');
+                    full.open = r.evidence.some(x => x.anchor.row + 1 === rec.record && x.stance === 'Contrary');
+                    add(full, 'summary', 'Full response · row ' + rec.record);
+                    add(full, 'p', String(ix.src(ix.get(j.diary.id)).grid.rows[rec.record - 1][d.plan.text]));
+                }
             }
         }
-        group.onchange = draw;
+        stance.onchange = group.onchange = draw;
         draw();
         add(pane, 'p', 'Overall · ' + d.stance + ' — ' + d.note);
     }

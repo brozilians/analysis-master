@@ -50,6 +50,17 @@ export function validate(b) {
                 if (++integrations > 40 || !id(e.key) || e.key === b.question || e.prior && seen.get(e.prior)?.kind !== 'integration' || v.plan.revision !== revision || e.target !== v.plan.focus || !verdicts.includes(v.stance) || typeof v.note !== 'string' || !v.note.trim() || v.note.length > 3000 || v.reviewed !== true)
                     fail();
                 const display = build(ix, v.plan);
+                if (v.plan.diary === v.plan.ratings) {
+                    if (!Array.isArray(v.reviews) || v.reviews.length > 300 || new Set(v.reviews.map(x => x.record)).size !== v.reviews.length)
+                        fail();
+                    for (const x of v.reviews) {
+                        const r = display.rows.find(r => r.measureRecord === x.record);
+                        if (!r?.denominator || r.measure?.state !== 'valid' || !['Consistent', 'Contrary', 'Unclear'].includes(x.label))
+                            fail();
+                    }
+                }
+                else if (v.reviews !== undefined)
+                    fail();
                 if (!display.total.paired && v.stance !== 'Insufficient evidence')
                     fail();
             }
@@ -123,7 +134,7 @@ export function validate(b) {
 export const limit = 32 * 1024 * 1024;
 export async function pack(book) {
     validate(book);
-    const schema = book.events.some(e => e.kind === 'sentiment' && JSON.parse(e.text).model === sentiboard) ? 9 : book.events.some(e => e.kind === 'agreement' || (e.kind === 'code' || e.kind === 'theme') && (JSON.parse(e.text).provenance || JSON.parse(e.text).framework)) ? 8 : book.events.some(e => e.kind === 'panel') ? 7 : book.events.some(e => e.kind === 'integration') ? 6 : book.events.some(e => e.kind === 'sentiment') ? 5 : book.events.some(e => e.kind === 'analysis') ? 4 : book.events.some(e => kinds.includes(e.kind)) ? 3 : book.events.some(e => e.kind === 'source') ? 2 : 1;
+    const schema = book.events.some(e => e.kind === "integration" && JSON.parse(e.text).reviews) ? 10 : book.events.some(e => e.kind === 'sentiment' && JSON.parse(e.text).model === sentiboard) ? 9 : book.events.some(e => e.kind === 'agreement' || (e.kind === 'code' || e.kind === 'theme') && (JSON.parse(e.text).provenance || JSON.parse(e.text).framework)) ? 8 : book.events.some(e => e.kind === 'panel') ? 7 : book.events.some(e => e.kind === 'integration') ? 6 : book.events.some(e => e.kind === 'sentiment') ? 5 : book.events.some(e => e.kind === 'analysis') ? 4 : book.events.some(e => kinds.includes(e.kind)) ? 3 : book.events.some(e => e.kind === 'source') ? 2 : 1;
     const raw = JSON.stringify({ app: 'Analysis Master', schema, sha256: await digest(JSON.stringify(book)), book });
     if (new Blob([raw]).size > limit)
         throw Error('Project exceeds 32 MiB. Download your draft and shorten it before saving.');
@@ -133,7 +144,7 @@ export async function unpack(raw) {
     if (new Blob([raw]).size > limit)
         throw Error('Backup exceeds 32 MiB');
     const data = JSON.parse(raw);
-    if (data.app !== 'Analysis Master' || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(data.schema))
+    if (data.app !== 'Analysis Master' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(data.schema))
         throw Error('Unsupported backup version');
     if (await pack(data.book) !== JSON.stringify(data))
         throw Error('Backup integrity check failed');

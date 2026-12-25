@@ -69,6 +69,11 @@ async function choose(id) {
     }
 }
 function show(b, id, key) {
+    if (slot !== id)
+        for (const d of document.querySelectorAll('#dock dialog')) {
+            d.close();
+            document.body.append(d);
+        }
     book = b;
     slot = id;
     guide(b, id);
@@ -112,7 +117,7 @@ function show(b, id, key) {
         if (book !== b || slot !== id || (await list(db)).find(p => p.slot === id)?.head !== b.events.at(-1)?.id)
             throw Error('Project changed. Reopen it and review your selections again.');
     });
-    journey(b, id);
+    journey(b, id, apply);
 }
 function renderNotes() {
     const box = el('notes');
@@ -215,6 +220,22 @@ async function save(next, key, fresh = false) {
         input('cancel').disabled = false;
     }
 }
+let approach = 'Mixed';
+for (const item of document.querySelectorAll('[data-mode]'))
+    item.onclick = () => {
+        approach = item.dataset.mode;
+        document.querySelectorAll('[data-mode]').forEach(v => v.setAttribute('aria-pressed', String(item === v)));
+        txt('choiceTitle', item.querySelector('strong').textContent);
+        txt('choiceText', approach === 'Quantitative' ? 'How many hours did each shift report?' : approach === 'Qualitative' ? 'How do people make time for practice?' : 'Do recovery and focus ratings match the morning and workday accounts?');
+    };
+el('home').onclick = () => { if (!busy) {
+    el('desk').hidden = true;
+    el('intro').hidden = false;
+    window.scrollTo(0, 0);
+    el('demo').focus();
+} };
+el('importPlan').onclick = () => { edit('new'); if (dlg('editor').open)
+    input('planFile').click(); };
 function edit(type, e) {
     if (busy)
         return;
@@ -225,7 +246,7 @@ function edit(type, e) {
     txt('caption', type === 'note' ? 'Source text' : 'Research question');
     input('title').value = e?.title || '';
     input('body').value = e?.text || '';
-    preparePlan(type === 'note', e?.method || 'Mixed');
+    preparePlan(type === 'note', e?.method ?? approach);
     input('body').required = type === 'note';
     el('methodLabel').hidden = type === 'note';
     txt('hint', type === 'note' ? 'Revisions retain the original text. A new note starts with a linked evidence preview.' : 'Your project stays in this browser.');
@@ -235,6 +256,8 @@ function edit(type, e) {
 }
 el('create').onclick = el('start').onclick = () => edit('new');
 el('edit').onclick = () => edit('project', latest(book, book.question));
+el('setupImport').onclick = () => { el('edit').click(); if (dlg('editor').open)
+    input('planFile').click(); };
 el('add').onclick = () => edit('note');
 el('rescue').onclick = () => download(recovery, 'recovery');
 el('editor').oncancel = e => { if (busy)
@@ -363,15 +386,50 @@ input('body').oninput = e => { if (e.inputType !== 'insertFromPaste')
 function guide(b, id) {
     const demo = id === demoKey;
     el('sample').hidden = !demo;
-    el('tour').hidden = projects.some(p => p.slot === demoKey);
+    el('tour').hidden = true;
 }
 async function tour(reset = false) {
+    if (!busy && !reset && approach !== 'Mixed') {
+        const which = approach;
+        busy = true;
+        try {
+            const key = 'example-' + which;
+            const b = await unpack(await (await fetch('./' + which + '.json')).text());
+            if (!(await list(db)).some(x => x.slot === key))
+                await commit(db, b, key);
+            projects = await list(db);
+            show(await load(db, key), key, '');
+            el('name').focus();
+        }
+        catch (e) {
+            error(e);
+        }
+        finally {
+            busy = false;
+        }
+        return;
+    }
     if (busy)
         return;
     if (reset && (slot !== demoKey || !confirm('Replace this synthetic demo and all its edits with the original sample? Export a backup first to keep changes. Other projects are unaffected.')))
         return;
-    if (!reset && projects.some(p => p.slot === demoKey))
-        return choose(demoKey);
+    if (!reset && projects.some(p => p.slot === demoKey)) {
+        const previous = await load(db, demoKey);
+        if (previous.events.some(e => e.kind === 'source' && e.title === 'survey.csv'))
+            return choose(demoKey);
+        const extra = 'example-survey';
+        if (!projects.some(p => p.slot === extra)) {
+            try {
+                await commit(db, await unpack(await (await fetch('./demo.json')).text()), extra);
+                projects = await list(db);
+            }
+            catch (e) {
+                error(e);
+                return;
+            }
+        }
+        return choose(extra);
+    }
     busy = true;
     try {
         const sample = await unpack(await (await fetch('./demo.json')).text());
@@ -390,5 +448,6 @@ async function tour(reset = false) {
         busy = false;
     }
 }
-el('demo').onclick = el('tour').onclick = () => tour();
+el('demo').onclick = () => tour();
+el('tour').onclick = () => el('home').click();
 el('resetDemo').onclick = () => tour(true);

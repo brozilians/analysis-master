@@ -46,10 +46,13 @@ function table(p, title, headers, data) {
 export function integrate(book, apply) {
     const dialog = el('mixed'), body = el('mixBody');
     const revision = book.events.findLast(e => relevant.includes(e.kind)).id;
-    const history = book.events.filter(e => e.kind === 'integration').reverse();
+    const history = book.events.filter(e => e.kind === 'integration' && !value(e).reviews).reverse();
     const stale = (e) => value(e).plan.revision !== revision;
     el('mixCount').textContent = history.length ? history.length + ' revisions · ' + history.filter(stale).length + ' need review' : 'Compare coded diaries with participant measures';
-    el('mix').onclick = () => { dialog.showModal(); setup(); };
+    el('mix').onclick = () => { if (dialog.parentElement === el('dock'))
+        dialog.show();
+    else
+        dialog.showModal(); setup(); };
     el('mixExit').onclick = () => dialog.close();
     function setup(previous) {
         body.replaceChildren();
@@ -172,6 +175,8 @@ export function integrate(book, apply) {
                     throw Error('Project limit reached. Export a backup.');
                 if (await apply(next)) {
                     dialog.close();
+                    if (dialog.parentElement === el('dock'))
+                        el('steps').querySelectorAll('button')[3].click();
                 }
                 else
                     throw Error('Save failed. Check project recovery.');

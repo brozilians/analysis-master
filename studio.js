@@ -97,10 +97,29 @@ export function studio(book, save) {
         ref = undefined;
         selection = undefined;
         tab = 'Read & code';
-        dialog().showModal();
+        if (dialog().parentElement === el('dock'))
+            dialog().show();
+        else
+            dialog().showModal();
+        const target = el('coding').dataset.assignment;
+        const cell = el('coding').dataset.cell;
+        if (cell) {
+            ref = JSON.parse(cell);
+            delete el('coding').dataset.cell;
+        }
+        delete el('coding').dataset.assignment;
+        if (target) {
+            const a = value(ix.get(target));
+            ref = { source: a.source, map: a.map, row: a.row, col: a.col };
+            selection = a;
+        }
         draw();
     };
     el('manage').onclick = () => { dialog().showModal(); draw('Codebook'); };
+    el('exchange13').onclick = () => { el('manage').click(); const t = stage().querySelector('details'); if (t) {
+        t.open = true;
+        t.scrollIntoView();
+    } };
     el('decisions').onclick = () => { dialog().showModal(); draw('Memos'); };
     el('raters').onclick = () => { dialog().showModal(); draw('Compare'); compareRatings(); };
     el('cards').onclick = e => { const id = e.target.dataset.edit; if (id) {

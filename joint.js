@@ -18,8 +18,10 @@ export function build(ix, p) {
         return { m, s, r, t, src, key: r.columns[r.person].label };
     }
     const d = dataset(p.diary), q = dataset(p.ratings), f = live(p.focus);
-    ok(d.s.id !== q.s.id, 'Choose two distinct sources.');
-    ok(['code', 'theme'].includes(f.kind) && d.r.columns[p.text]?.type === 'text' && q.r.columns[p.measure]?.type === 'number' && (p.group === -1 || !!q.r.columns[p.group]), 'Check the text, numeric measure, grouping and focus.');
+    const survey = d.s.id === q.s.id;
+    if (survey)
+        ok(p.diary === p.ratings && f.kind === 'project' && !p.run && ![p.text, p.measure].includes(p.group) && ![d.r.person, d.r.session].includes(p.text), 'Check survey fields.');
+    ok((survey || ['code', 'theme'].includes(f.kind)) && d.r.columns[p.text]?.type === 'text' && q.r.columns[p.measure]?.type === 'number' && (p.group === -1 || !!q.r.columns[p.group]), 'Check the text, numeric measure, grouping and focus.');
     const person = (x, i) => x.t.rows[i][x.r.person].value;
     const index = (x) => {
         const map = new Map();
@@ -55,7 +57,7 @@ export function build(ix, p) {
     const by = new Map();
     for (const e of ix.list('assignment')) {
         const a = value(e);
-        if (a.source !== d.s.id || a.col !== p.text || !a.included)
+        if (survey || a.source !== d.s.id || a.col !== p.text || !a.included)
             continue;
         if (f.kind === 'code' ? !a.codes.some(id => ix.get(id).key === f.key) : !links.has(e.id))
             continue;

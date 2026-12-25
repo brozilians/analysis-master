@@ -147,7 +147,16 @@ export function lab(book, save) {
         e.preventDefault();
     else
         stop(); };
-    el('quant').onclick = () => { dialog().showModal(); setup(); };
+    el('quant').onclick = () => {
+        if (dialog().parentElement === el('dock')) {
+            dialog().show();
+            setup(runs.find(e => !stale(e) && specOf(e).spec.method === "summary"), sources.find(s => { const r = JSON.parse(latest(book, 'map-' + s.id).text); return r.columns.some((c, i) => c.type === 'number' && i !== r.person && i !== r.session); }));
+        }
+        else {
+            dialog().showModal();
+            setup();
+        }
+    };
     function setup(saved, source = sources[0], method = 'summary') {
         stop();
         msg('');
@@ -238,6 +247,7 @@ export function lab(book, save) {
                 if (c.getAttribute('aria-label') !== 'Saved analyses')
                     c.disabled = true;
             button(cfg, 'New analysis', () => setup());
+            cfg.prepend(cfg.lastElementChild);
         }
         function execute() {
             if (locked)
@@ -311,8 +321,13 @@ export function lab(book, save) {
                             try {
                                 ok(new Blob([await pack(next)]).size <= 8388608 && next.events.length <= 90000, 'Project too large. Export this result without saving to history.');
                                 ok(await save(next), 'Save failed. Return to the project for recovery options.');
-                                dialog().close();
-                                el('quant').focus();
+                                if (dialog().parentElement === el('dock')) {
+                                    el('steps').querySelectorAll('button')[4].click();
+                                }
+                                else {
+                                    dialog().close();
+                                    el('quant').focus();
+                                }
                             }
                             finally {
                                 locked = false;
@@ -330,6 +345,8 @@ export function lab(book, save) {
             worker.postMessage({ grid: src.grid, recipe, spec });
         }
         preview();
+        if (dialog().parentElement === el("dock") && method === "summary" && x.value !== "")
+            run.click();
     }
 }
 function render(section, result) {
