@@ -239,6 +239,19 @@ export function mount(book, save) {
         }
     }
     by('importData').onclick = () => importDialog();
+    by('s2').ondragover = e => e.preventDefault();
+    by('s2').ondrop = e => {
+        e.preventDefault();
+        importDialog();
+        const files = e.dataTransfer?.files;
+        if (files?.length !== 1) {
+            issue('Drop one file at a time.');
+            return;
+        }
+        const input = by('sourceFile');
+        input.files = files;
+        input.dispatchEvent(new Event('change'));
+    };
     function importDialog(replace) {
         open('Import data');
         body().oninput = null;

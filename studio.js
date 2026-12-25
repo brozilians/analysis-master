@@ -100,6 +100,15 @@ export function studio(book, save) {
         dialog().showModal();
         draw();
     };
+    el('manage').onclick = () => { dialog().showModal(); draw('Codebook'); };
+    el('decisions').onclick = () => { dialog().showModal(); draw('Memos'); };
+    el('raters').onclick = () => { dialog().showModal(); draw('Compare'); compareRatings(); };
+    el('cards').onclick = e => { const id = e.target.dataset.edit; if (id) {
+        dialog().showModal();
+        draw('Codebook');
+        stage().replaceChildren();
+        codebook(ix.get(id));
+    } };
     el('leave').onclick = () => { if (!locked)
         dialog().close(); };
     dialog().oncancel = e => { if (locked)
@@ -640,6 +649,16 @@ export function studio(book, save) {
                     const line = add(rows, 'div', '', 'item');
                     add(line, 'b', row.unit + ' · record ' + row.record + ' · ' + (a ?? 'Missing') + ' / ' + (b ?? 'Missing'));
                     add(line, 'blockquote', row.text);
+                    if (saved && a && b && a !== b) {
+                        const link = 'Agreement ' + saved.id + ' / record ' + row.record + ' / ' + row.unit + ' · ';
+                        const box = group(line, 'Reconcile this difference');
+                        for (const m of ix.list('memo').filter(x => x.target === p.source && value(x).body.startsWith(link)))
+                            add(box, 'p', value(m).body.slice(link.length));
+                        if (!stale) {
+                            const reason = input(box, 'Resolution and rationale · original ratings remain unchanged', '', true);
+                            button(box, 'Record decision', () => { check(reason.value.trim(), 'Enter the decision and reason.'); return commit(revise(book, 'memo', 'Decision', { category: 'Decision', body: link + reason.value }, p.source), 'Resolution recorded in decision memos.'); });
+                        }
+                    }
                 }
             }
             filter.onchange = render;

@@ -1,3 +1,4 @@
+import { journey, preparePlan, planText } from './journey.js';
 import { reportBuilder } from "./builder.js";
 import { diary } from "./diary.js";
 import { integrate } from "./integrate.js";
@@ -111,6 +112,7 @@ function show(b, id, key) {
         if (book !== b || slot !== id || (await list(db)).find(p => p.slot === id)?.head !== b.events.at(-1)?.id)
             throw Error('Project changed. Reopen it and review your selections again.');
     });
+    journey(b, id);
 }
 function renderNotes() {
     const box = el('notes');
@@ -223,7 +225,7 @@ function edit(type, e) {
     txt('caption', type === 'note' ? 'Source text' : 'Research question');
     input('title').value = e?.title || '';
     input('body').value = e?.text || '';
-    input('design').value = e?.method || '';
+    preparePlan(type === 'note', e?.method || 'Mixed');
     input('body').required = type === 'note';
     el('methodLabel').hidden = type === 'note';
     txt('hint', type === 'note' ? 'Revisions retain the original text. A new note starts with a linked evidence preview.' : 'Your project stays in this browser.');
@@ -251,7 +253,7 @@ el('form').onsubmit = e => {
         save(editing ? next : link(next, next.events.at(-1)), key);
     }
     else
-        save(append(b, 'project', b.question, title, text, input('design').value), mode === 'new' ? '' : selected, mode === 'new');
+        save(append(b, 'project', b.question, title, text, planText()), mode === 'new' ? '' : selected, mode === 'new');
 };
 el('backup').onclick = async () => { try {
     download(await pack(book));
@@ -362,18 +364,6 @@ function guide(b, id) {
     const demo = id === demoKey;
     el('sample').hidden = !demo;
     el('tour').hidden = projects.some(p => p.slot === demoKey);
-    const findings = b.events.some(e => ['theme', 'analysis', 'integration', 'panel'].includes(e.kind));
-    const data = b.events.some(e => ['source', 'note'].includes(e.kind));
-    txt('tip', demo ? 'Choose the qualitative finding and inspect an exact excerpt.' : findings ? 'Check which findings are current before exporting.' : data ? 'Review your sources, then choose a goal below.' : 'Start with a file or write a source note below.');
-    txt('next', demo ? 'Review a finding' : findings ? 'Review findings' : data ? 'Choose analysis' : 'Import a file');
-    el('next').onclick = () => {
-        if (demo || findings)
-            el('reports').click();
-        else if (data)
-            el('coding').focus();
-        else
-            el('importData').click();
-    };
 }
 async function tour(reset = false) {
     if (busy)

@@ -205,3 +205,26 @@ td:first-child,th:first-child{min-width:65px}
 @media(max-width:720px){.paths{grid-template-columns:1fr}#start{margin-top:8px}}
 body:has(#intro:not([hidden])) #create{display:none}
 #create{background:transparent;color:#f7faf9;border-color:#779397}
+#steps{max-height:none;display:grid;gap:4px}
+#steps button{padding:10px 14px;white-space:pre-wrap;font-weight:600;color:white}
+#steps small{margin:1px 0 0 22px;font-weight:400;font-size:13px}
+#steps [aria-current=step]{background:#c0f1dc;color:#103d35}
+#steps [aria-current=step] small{color:#225649}
+.ribbon{background:#e3f2eb;padding:18px 22px;border-radius:14px;margin:18px 0}
+#now{font-size:17px;letter-spacing:.3px;color:#145445;text-transform:none;margin:0 0 4px}
+#cards,#checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;margin:18px 0}
+#cards article,#checks article{margin:0;padding:22px;background:white;border-top:4px solid #218374}
+#cards h3{font:600 24px Georgia,serif;margin:8px 0}
+#cards h2{margin:0}
+#cards p{margin:3px 0 14px}
+#cards .Amber{border-color:#ce852a}#cards .Plum{border-color:#9064a3}#cards .Blue{border-color:#4279a9}#cards .Rose{border-color:#b04c60}
+#method>span,.caseLine{display:grid;grid-template-columns: minmax(145px,25%) 1fr;gap:12px;border-top:1px solid var(--line);padding:10px 0}
+.caseLine{grid-template-columns:1fr 1fr 3fr;margin:0;padding:14px;background:white;border-radius:0}
+#matrix:not(:empty){margin-bottom:22px}
+#matrix label{display:inline-block;margin:0 14px 12px 0;max-width:100%}
+#matrix select{max-width:100%}
+#lookup{max-width:310px}
+#s5>p,#s2>p,#skipCode{color:#465a61}
+#desk>details{margin-top:32px}
+@media(min-width:791px){aside{position:sticky;top:0;height:100vh;overflow:auto}#steps{flex-shrink:0}#projects{min-height:80px}}
+@media(max-width:790px){#steps{grid-template-columns:repeat(5,minmax(0,1fr))}#steps button{font-size:12px;padding:6px 2px;text-align:center;white-space:normal}#steps small{display:none}#method>span,.caseLine{grid-template-columns:1fr;gap:4px}#lookup{width:100%}#now{font-size:16px}}
