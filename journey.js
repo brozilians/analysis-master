@@ -31,7 +31,7 @@ export function preparePlan(note, s) {
     const extra = add(el('fields'), 'details');
     add(extra, 'summary', 'Optional identifiers, questions and analysis plan');
     for (const i of [6, 7, 1, 2, 9, 10, 11, 8, 3, 4, 0, 5]) {
-        const l = add(i === 6 || i === 7 ? el('fields') : extra, 'label', i === 2 ? 'Wave or session column' : keys[i]);
+        const l = add(i === 6 || i === 7 ? el('fields') : extra, 'label', i === 2 ? 'Wave or session column' : i === 7 ? 'Waves in order (comma separated)' : keys[i]);
         const x = i === 6 ? add(l, 'select') : add(l, 'input');
         if (i === 6)
             for (const name of ['Single time point', 'Repeated waves'])
@@ -42,8 +42,10 @@ export function preparePlan(note, s) {
         if (i === 7)
             x.placeholder = 'Baseline, Week 2, Follow-up';
     }
+    const guide = add(el('fields'), 'small', 'For a recurring diary, use the same episode_id across waves, even after midnight. Add entry_id for multiple responses in one wave.');
+    guide.style.gridColumn = '1/-1';
     el('fields').append(extra);
-    const sync = () => { field('p7').parentElement.hidden = field('p6').value !== 'Repeated waves'; };
+    const sync = () => { guide.hidden = field('p7').parentElement.hidden = field('p6').value !== 'Repeated waves'; };
     field('p6').onchange = sync;
     sync();
     const file = field('planFile'), ok = field('approved');
@@ -170,7 +172,7 @@ export function journey(b, id, apply) {
     }
     const names5 = ['Study setup', 'Load data', 'Codebook', 'Analyse', 'Evaluate'];
     const status = [q.text ? 'Question saved' : 'Add question', ix.list('source').length + ix.list('note').length + ' sources', pure ? 'Optional' : codes.length + ' active codes', entries.length + ' saved results', entries.filter(x => x.reason).length + ' flagged'];
-    const tips = ['Check the question and design. Use Edit study to review or import the protocol.', 'Confirm keys and missing values for each source.', 'Define what counts before coding passages.', primary === 'mix' ? 'Match each measure to the same person’s words.' : primary === 'quant' ? 'Check the sample and exclusions before interpreting a result.' : 'Select text, assign a code and review the exact passage.', 'Check discrepancies, assumptions and source links before export.'];
+    const tips = ['Check the question and design. Use Edit study to review or import the protocol.', 'Choose files, check the preview and save your entries.', 'Define what counts before coding passages.', primary === 'mix' ? 'Match each measure to the same person’s words.' : primary === 'quant' ? 'Check the sample and exclusions before interpreting a result.' : 'Select text, assign a code and review the exact passage.', 'Check discrepancies, assumptions and source links before export.'];
     function go(n, focus = true) {
         if (focus || n !== 4)
             undock();
@@ -193,6 +195,7 @@ export function journey(b, id, apply) {
         el('prev').hidden = n === 1;
         el('prev').onclick = () => go(n === 4 && pure ? 2 : n - 1);
         const next = n === 2 && pure ? 4 : n + 1;
+        el('next').classList.toggle('primary', n !== 2 || ix.list('source').length > 0);
         el('next').hidden = n === 5;
         el('reports').hidden = n !== 5;
         el('next').textContent = (names5[next - 1] || '') + ' →';

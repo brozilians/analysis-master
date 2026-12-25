@@ -82,7 +82,7 @@ function show(b, id, key) {
     const q = latest(b, b.question);
     txt('name', q.title);
     txt('crumb', id.slice(0, 8));
-    txt('question', q.text || 'Add your research question in Edit project.');
+    txt('question', q.text || 'Optional · add a question later with Edit study.');
     txt('method', q.method || 'Undecided');
     txt('state', recovery ? 'Unsaved draft available' : 'Saved locally');
     const bytes = new Blob([JSON.stringify({ app: 'Analysis Master', schema: 1, sha256: '0'.repeat(64), book: b })]).size;
@@ -242,11 +242,12 @@ function edit(type, e) {
     mode = type;
     editing = e;
     pasted = '';
-    txt('heading', type === 'new' ? 'New project' : type === 'note' ? e ? 'Edit source note' : 'New source note' : 'Edit project');
-    txt('caption', type === 'note' ? 'Source text' : 'Research question');
+    txt('heading', type === 'new' ? 'New study' : type === 'note' ? e ? 'Edit source note' : 'New source note' : 'Edit project');
+    txt('caption', type === 'note' ? 'Source text' : 'Research question (optional)');
     input('title').value = e?.title || '';
     input('body').value = e?.text || '';
     preparePlan(type === 'note', e?.method ?? approach);
+    input('body').rows = type === 'note' ? 7 : 2;
     input('body').required = type === 'note';
     el('methodLabel').hidden = type === 'note';
     txt('hint', type === 'note' ? 'Revisions retain the original text. A new note starts with a linked evidence preview.' : 'Your project stays in this browser.');

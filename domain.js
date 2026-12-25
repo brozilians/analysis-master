@@ -96,6 +96,10 @@ export function validate(b) {
                     if (!Array.isArray(rows) || rows.length !== src.grid.rows.length || rows.length > 3000 || src.grid.headers.length < 5)
                         fail();
                     for (const [i, r] of rows.entries()) {
+                        if (r && ('episode' in r || 'item' in r) && !(r.episode === '' && r.item === undefined)) {
+                            if (!r.wave || ![r.episode, r.item].every(x => typeof x === 'string' && x && x.trim() === x && !/[\x00-\x1f]/.test(x)) || JSON.stringify([r.episode, r.item]) !== r.entry)
+                                fail();
+                        }
                         if (!r || r.path !== e.title || r.line !== i + 1 || ![r.person, r.wave, r.entry].every(x => typeof x === 'string' && x.length <= 120 && x === x.trim()) || !r.person || !r.entry ||
                             JSON.stringify(src.grid.rows[i].slice(-4)) !== JSON.stringify([r.person, r.wave, r.entry, JSON.stringify([r.wave, r.entry])]))
                             fail();
