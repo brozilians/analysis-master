@@ -26,7 +26,7 @@ export function survey(book, save, slot) {
     const revision = book.events.findLast(e => relevant.includes(e.kind)).id;
     const maps = ix.list('source').map(s => ix.heads.get('map-' + s.id)).filter(m => {
         const r = ix.recipe(m);
-        return (ix.list('source').length === 1 || r.columns.some(c => c.type === 'text' && /comment|account|response|prompt|explain|text|diary/i.test(c.label))) && r.columns.some(c => c.type === 'number') && r.columns.some((c, i) => c.type === 'text' && ![r.person, r.session].includes(i));
+        return (ix.list('source').length === 1 || value(ix.get(m.target)).intake || r.columns.some(c => c.type === 'text' && /comment|account|response|prompt|explain|text|diary/i.test(c.label))) && r.columns.some(c => c.type === 'number') && r.columns.some((c, i) => c.type === 'text' && ![r.person, r.session].includes(i));
     });
     if (!maps.length)
         return false;

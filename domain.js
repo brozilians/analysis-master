@@ -87,10 +87,20 @@ export function validate(b) {
                 if (!id(e.key) || e.target || e.key === b.question || e.prior && seen.get(e.prior)?.kind !== 'source')
                     fail();
                 const src = JSON.parse(e.text);
-                if (typeof src.bytes !== 'string' || src.bytes.length > 700000 || !src.bytes || !['csv', 'tsv', 'json', 'xlsx', 'txt', 'docx'].includes(src.format) || typeof src.encoding !== 'string' || typeof src.delimiter !== 'string')
+                if (typeof src.bytes !== 'string' || src.bytes.length > (Array.isArray(src.intake) && src.format === 'csv' ? 1398104 : 700000) || !src.bytes || !['csv', 'tsv', 'json', 'xlsx', 'txt', 'docx'].includes(src.format) || typeof src.encoding !== 'string' || typeof src.delimiter !== 'string')
                     fail();
                 gridOK(src.grid);
                 sources.add(e.id);
+                const rows = src.intake;
+                if (rows !== undefined) {
+                    if (!Array.isArray(rows) || rows.length !== src.grid.rows.length || rows.length > 3000 || src.grid.headers.length < 5)
+                        fail();
+                    for (const [i, r] of rows.entries()) {
+                        if (!r || r.path !== e.title || r.line !== i + 1 || ![r.person, r.wave, r.entry].every(x => typeof x === 'string' && x.length <= 120 && x === x.trim()) || !r.person || !r.entry ||
+                            JSON.stringify(src.grid.rows[i].slice(-4)) !== JSON.stringify([r.person, r.wave, r.entry, JSON.stringify([r.wave, r.entry])]))
+                            fail();
+                    }
+                }
             }
             else if (e.kind === 'mapping') {
                 const source = seen.get(e.target);
@@ -134,7 +144,7 @@ export function validate(b) {
 export const limit = 32 * 1024 * 1024;
 export async function pack(book) {
     validate(book);
-    const schema = book.events.some(e => e.kind === "integration" && JSON.parse(e.text).reviews) ? 10 : book.events.some(e => e.kind === 'sentiment' && JSON.parse(e.text).model === sentiboard) ? 9 : book.events.some(e => e.kind === 'agreement' || (e.kind === 'code' || e.kind === 'theme') && (JSON.parse(e.text).provenance || JSON.parse(e.text).framework)) ? 8 : book.events.some(e => e.kind === 'panel') ? 7 : book.events.some(e => e.kind === 'integration') ? 6 : book.events.some(e => e.kind === 'sentiment') ? 5 : book.events.some(e => e.kind === 'analysis') ? 4 : book.events.some(e => kinds.includes(e.kind)) ? 3 : book.events.some(e => e.kind === 'source') ? 2 : 1;
+    const schema = book.events.some(e => e.kind === 'source' && JSON.parse(e.text).batchVersion === 2) ? 11 : book.events.some(e => e.kind === "integration" && JSON.parse(e.text).reviews) ? 10 : book.events.some(e => e.kind === 'sentiment' && JSON.parse(e.text).model === sentiboard) ? 9 : book.events.some(e => e.kind === 'agreement' || (e.kind === 'code' || e.kind === 'theme') && (JSON.parse(e.text).provenance || JSON.parse(e.text).framework)) ? 8 : book.events.some(e => e.kind === 'panel') ? 7 : book.events.some(e => e.kind === 'integration') ? 6 : book.events.some(e => e.kind === 'sentiment') ? 5 : book.events.some(e => e.kind === 'analysis') ? 4 : book.events.some(e => kinds.includes(e.kind)) ? 3 : book.events.some(e => e.kind === 'source') ? 2 : 1;
     const raw = JSON.stringify({ app: 'Analysis Master', schema, sha256: await digest(JSON.stringify(book)), book });
     if (new Blob([raw]).size > limit)
         throw Error('Project exceeds 32 MiB. Download your draft and shorten it before saving.');
@@ -144,14 +154,14 @@ export async function unpack(raw) {
     if (new Blob([raw]).size > limit)
         throw Error('Backup exceeds 32 MiB');
     const data = JSON.parse(raw);
-    if (data.app !== 'Analysis Master' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(data.schema))
+    if (data.app !== 'Analysis Master' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(data.schema))
         throw Error('Unsupported backup version');
     if (await pack(data.book) !== JSON.stringify(data))
         throw Error('Backup integrity check failed');
     for (const e of data.book.events)
         if (e.kind === 'source') {
             const src = JSON.parse(e.text), bytes = decode(src.bytes);
-            if (bytes.length > maxFile || await sha(bytes) !== src.sha)
+            if (bytes.length > (Array.isArray(src.intake) && src.format === 'csv' ? 1048576 : maxFile) || await sha(bytes) !== src.sha)
                 throw Error('Original file digest mismatch');
         }
     return data.book;

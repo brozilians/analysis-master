@@ -1,3 +1,5 @@
+import { intake } from './intake.js';
+import { parseFile } from './files.js';
 import { materialize } from './table.js';
 import { catalogue, compile } from './report.js';
 import { build } from './joint.js';
@@ -10,15 +12,15 @@ function add(p, k, t = '') {
     p.append(a);
     return a;
 }
-const keys = ['Hypotheses', 'Participant key', 'Session key', 'Variables and scales', 'Open prompts', 'Intended analysis'];
+const keys = ['Hypotheses', 'Participant key', 'Session key', 'Variables and scales', 'Open prompts', 'Intended analysis', 'Study structure', 'Waves in order', 'Group field', 'Entry key', 'Time field', 'Observation unit'];
 const ids = ['title', 'body', 'design', ...keys.map((_, i) => 'p' + i)];
 const names = ['title', 'question', 'method', ...keys];
 function decode(s) {
     const lines = s.split('\n');
-    return lines.length === 7 && keys.every((k, i) => lines[i + 1].startsWith(k + ' · ')) ? [lines[0], ...keys.map((k, i) => lines[i + 1].slice(k.length + 3))] : [s];
+    return [7, 13].includes(lines.length) && keys.slice(0, lines.length - 1).every((k, i) => lines[i + 1].startsWith(k + ' · ')) ? [lines[0], ...keys.slice(0, lines.length - 1).map((k, i) => lines[i + 1].slice(k.length + 3))] : [s];
 }
 export function planText() {
-    const vals = ids.slice(3).map(id => field(id).value);
+    const vals = ids.slice(3).map(id => id === 'p7' && field('p6').value !== 'Repeated waves' ? '' : field(id).value);
     return field('design').value + (vals.some(Boolean) ? keys.map((k, i) => '\n' + k + ' · ' + vals[i]).join('') : '');
 }
 export function preparePlan(note, s) {
@@ -26,7 +28,24 @@ export function preparePlan(note, s) {
     const a = decode(s);
     field('design').value = a[0];
     el('fields').replaceChildren();
-    keys.forEach((k, i) => { const x = add(add(el('fields'), 'label', k), 'input'); x.id = 'p' + i; x.value = a[i + 1] || ''; });
+    const extra = add(el('fields'), 'details');
+    add(extra, 'summary', 'Optional identifiers, questions and analysis plan');
+    for (const i of [6, 7, 1, 2, 9, 10, 11, 8, 3, 4, 0, 5]) {
+        const l = add(i === 6 || i === 7 ? el('fields') : extra, 'label', i === 2 ? 'Wave or session column' : keys[i]);
+        const x = i === 6 ? add(l, 'select') : add(l, 'input');
+        if (i === 6)
+            for (const name of ['Single time point', 'Repeated waves'])
+                add(x, 'option', name);
+        x.id = 'p' + i;
+        x.setAttribute('aria-label', keys[i]);
+        x.value = a[i + 1] || (i === 6 ? 'Single time point' : '');
+        if (i === 7)
+            x.placeholder = 'Baseline, Week 2, Follow-up';
+    }
+    el('fields').append(extra);
+    const sync = () => { field('p7').parentElement.hidden = field('p6').value !== 'Repeated waves'; };
+    field('p6').onchange = sync;
+    sync();
     const file = field('planFile'), ok = field('approved');
     file.value = '';
     ok.required = ok.checked = false;
@@ -38,19 +57,47 @@ export function preparePlan(note, s) {
         try {
             if (f.size > 65536)
                 throw Error();
+            if (/\.(csv|xlsx)$/i.test(f.name)) {
+                const g = (await parseFile(f, 'utf-8', ',')).grid;
+                const seen = new Set(), open = [], scales = [];
+                for (const row of g.rows) {
+                    const get = (k) => String(row[g.headers.indexOf(k)] ?? '').trim();
+                    const id = get('variable_id'), type = get('response_type'), word = get('question_wording'), lo = get('min'), hi = get('max');
+                    if (!id || seen.has(id) || !word || !['text', 'category', 'numeric', 'rating'].includes(type) || /[\r\n]/.test(row.join('')) || ((lo || hi) && (!lo || !hi || !Number.isFinite(+lo) || !Number.isFinite(+hi) || +lo > +hi)))
+                        throw Error();
+                    seen.add(id);
+                    (type === 'text' ? open : scales).push(id + ' · ' + word + ' (' + type + (lo ? ' ' + lo + '–' + hi : '') + ')');
+                }
+                if (file.files?.[0] !== f)
+                    return;
+                field('p3').value = scales.join(' | ');
+                field('p4').value = open.join(' | ');
+                extra.open = true;
+                sync();
+                ok.required = true;
+                ok.checked = false;
+                el('confirmPlan').hidden = false;
+                el('failure').textContent = 'Review replacement prompts and scales. Only ID, wording, type and bounds are imported. Enter the study title and question separately.';
+                return;
+            }
             const d = JSON.parse(await f.text());
+            if (d.version === 1 && Object.keys(d).length === 10 && names.slice(0, 9).every(k => typeof d[k] === "string"))
+                for (const k of keys.slice(6))
+                    d[k] = k === keys[6] ? 'Single time point' : '';
             if (file.files?.[0] !== f)
                 return;
-            if (!d || d.version !== 1 || Object.keys(d).length !== 10 || names.some(k => typeof d[k] !== 'string' || (k !== 'question' && /[\r\n]/.test(d[k]))) || !d.title.trim() || !d.question.trim() || !['Mixed', 'Qualitative', 'Quantitative'].includes(d.method) || d['Participant key'].trim() && d['Participant key'].trim() === d['Session key'].trim())
+            if (!d || ![1, 2].includes(d.version) || Object.keys(d).length !== 16 || !['Repeated waves', 'Single time point'].includes(d[keys[6]]) || names.some(k => typeof d[k] !== 'string' || (k !== 'question' && /[\r\n]/.test(d[k]))) || !d.title.trim() || !d.question.trim() || !['Mixed', 'Qualitative', 'Quantitative'].includes(d.method) || d['Participant key'].trim() && d['Participant key'].trim() === d['Session key'].trim())
                 throw Error();
             ids.forEach((id, i) => field(id).value = d[names[i]]);
+            sync();
+            extra.open = true;
             ok.required = true;
             ok.checked = false;
             el('confirmPlan').hidden = false;
             el('failure').textContent = 'Review imported fields above before saving.';
         }
         catch {
-            el('failure').textContent = 'Invalid setup. Use a version 1 JSON template up to 64 KiB with distinct keys, question and method. Fields unchanged.';
+            el('failure').textContent = 'Invalid setup. Use a setup JSON or questionnaire template up to 64 KiB with distinct keys, question and method. Fields unchanged.';
             file.value = '';
         }
     };
@@ -63,6 +110,8 @@ export function journey(b, id, apply) {
         slot = id;
     }
     const { ix, question: q, entries } = catalogue(b), codes = ix.active(), a = decode(q.method), pure = a[0].trim().toLowerCase() === 'quantitative';
+    intake(el('intake'), b, apply, a);
+    el('questions').onclick = () => { const x = document.createElement('a'); x.href = URL.createObjectURL(new Blob(['variable_id,question_wording,response_type,min,max\nenergy,How rested are you?,numeric,0,7\nactivity,Which activity?,category,,\ncomment,What helped?,text,,'])); x.download = 'questions.csv'; x.click(); setTimeout(() => URL.revokeObjectURL(x.href), 1000); };
     el('method').replaceChildren();
     add(el('method'), 'strong', a[0] || 'Undecided');
     keys.forEach((k, i) => { if (a[i + 1]) {
@@ -72,10 +121,11 @@ export function journey(b, id, apply) {
     } });
     el('template').onclick = () => {
         const data = Object.fromEntries(names.map((k, i) => [k, [q.title, q.text || 'Enter question', ...a][i] || '']));
+        data[keys[6]] ||= "Single time point";
         if (!['Mixed', 'Qualitative', 'Quantitative'].includes(data.method))
             data.method = 'Mixed';
         const x = document.createElement('a');
-        x.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, ...data }, null, 2)]));
+        x.href = URL.createObjectURL(new Blob([JSON.stringify({ version: 2, ...data }, null, 2)]));
         x.download = 'study-setup.json';
         x.click();
         setTimeout(() => URL.revokeObjectURL(x.href), 5000);
@@ -90,7 +140,7 @@ export function journey(b, id, apply) {
     el('raters').textContent = 'Compare manual coders · Cohen’s κ';
     el('s5').classList.toggle('numericOnly', pure);
     el('s4').classList.toggle('numericOnly', pure);
-    el('s2').querySelector('p').textContent = 'Drop one CSV, XLSX, TXT, DOCX or JSON here or choose Import data. ' + (primary === 'mix' ? 'Use one survey with ID, numeric and text columns, or two tables matched on participant ID. Map ID and field types before importing.' : pure ? 'Check numeric types and missing values.' : 'Map open responses as text and preserve participant IDs.');
+    el('s2').querySelector(':scope > p').textContent = 'Advanced import · for other encodings, JSON or independent tables, choose Import data. ' + (primary === 'mix' ? 'Use one survey with ID, numeric and text columns, or two tables matched on participant ID. Map ID and field types before importing.' : pure ? 'Check numeric types and missing values.' : 'Map open responses as text and preserve participant IDs.');
     el('s4').querySelector('.paths').setAttribute('aria-label', 'Other workspaces');
     const tools = ['coding', 'quant', 'mix', 'long'];
     const labels = ['Coding workspace', 'Statistics', 'Link two tables', 'Diary timelines'];

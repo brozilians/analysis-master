@@ -275,8 +275,14 @@ el('form').onsubmit = e => {
         const key = editing?.key || crypto.randomUUID(), next = append(b, 'note', key, title, text);
         save(editing ? next : link(next, next.events.at(-1)), key);
     }
-    else
+    else {
+        const waves = input('p7').value.split(',').map(w => w.trim());
+        if (input('p6').value === 'Repeated waves' && input('p7').value && (!waves.every(w => w && w.length <= 120) || new Set(waves).size !== waves.length || waves.length > 60)) {
+            txt('failure', 'Use up to 60 distinct wave labels, separated by commas.');
+            return;
+        }
         save(append(b, 'project', b.question, title, text, planText()), mode === 'new' ? '' : selected, mode === 'new');
+    }
 };
 el('backup').onclick = async () => { try {
     download(await pack(book));

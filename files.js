@@ -18,7 +18,7 @@ export function crc32(bytes) {
     return (c ^ -1) >>> 0;
 }
 // Narrow ZIP reader. Only required XML members are inflated, never written to disk.
-function archive(data) {
+export function archive(data) {
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const u = (n) => view.getUint16(n, true), v = (n) => view.getUint32(n, true);
     const end = data.length - 22;
@@ -34,11 +34,12 @@ function archive(data) {
         pos += 46 + u(pos + 28) + u(pos + 30) + u(pos + 32);
     }
     requireOK(pos === end, 'Invalid ZIP directory.');
-    async function xml(path) {
+    async function member(path) {
         const p = entries.get(path);
         requireOK(p !== undefined, 'Missing Office part ' + path);
         const offset = v(p + 42), start = offset + 30 + u(offset + 26) + u(offset + 28), len = v(p + 24);
         requireOK(v(offset) === 0x04034b50 && start + v(p + 20) <= end && [0, 8].includes(u(p + 10)), 'Unsupported compression.');
+        requireOK(u(offset + 8) === u(p + 10) && !(u(offset + 6) & 1) && new TextDecoder().decode(data.slice(offset + 30, offset + 30 + u(offset + 26))) === path, "ZIP member mismatch");
         let bytes = data.slice(start, start + v(p + 20));
         if (u(p + 10) === 8) {
             const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
@@ -58,13 +59,17 @@ function archive(data) {
             requireOK(at === len, 'Truncated XML member.');
         }
         requireOK(bytes.length === len && crc32(bytes) === v(p + 16), 'Invalid Office member checksum.');
+        return bytes;
+    }
+    async function xml(path) {
+        const bytes = await member(path);
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
         requireOK(!/<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(text), 'Unsupported XML declarations.');
         const doc = new DOMParser().parseFromString(text, 'application/xml');
         requireOK(!doc.querySelector('parsererror'), 'Malformed Office XML.');
         return doc;
     }
-    return { entries, xml };
+    return { entries, xml, member };
 }
 const all = (x, name) => Array.from(x.getElementsByTagNameNS('*', name));
 async function office(data, format) {
@@ -124,11 +129,12 @@ async function office(data, format) {
     const full = rows.map(r => Array.from({ length: width }, (_, i) => r[i] ?? null));
     return { headers: full.shift().map(x => String(x ?? '')), rows: full, warning: 'Sheet ' + sheets[0].getAttribute('name') + ' · stored values including hidden rows. Formatting is excluded. Excel dates may be serial numbers. Verify IDs and dates.' };
 }
-export async function parseFile(file, encoding, delimiter) {
+export async function parseFile(file, encoding, delimiter, guided = false) {
     const format = file.name.toLowerCase().split('.').pop();
     if (format === 'pdf')
         throw Error('PDF extraction unavailable. No text was imported. Use a reviewed UTF-8 transcript and keep the original PDF separately.');
-    requireOK(file.size > 0 && file.size <= maxFile, 'Choose a non-empty file up to 512 KiB.');
+    const cap = guided && format === 'csv' ? 1048576 : maxFile;
+    requireOK(file.size > 0 && file.size <= cap, 'Choose a non-empty file up to ' + cap / 1024 + ' KiB.');
     const data = new Uint8Array(await file.arrayBuffer());
     let grid;
     if (['xlsx', 'docx'].includes(format)) {
