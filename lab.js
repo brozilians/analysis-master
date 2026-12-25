@@ -147,26 +147,31 @@ export function lab(book, save) {
         e.preventDefault();
     else
         stop(); };
+    const preferred = sources.find(s => {
+        const r = JSON.parse(latest(book, 'map-' + s.id).text);
+        return labels(r).some((c, i) => c.type === 'number' && i !== r.person && i !== r.session);
+    });
     el('quant').onclick = () => {
         if (dialog().parentElement === el('dock')) {
             dialog().show();
-            setup(runs.find(e => !stale(e) && specOf(e).spec.method === "summary"), sources.find(s => { const r = JSON.parse(latest(book, 'map-' + s.id).text); return r.columns.some((c, i) => c.type === 'number' && i !== r.person && i !== r.session); }));
+            setup(runs.find(e => !stale(e) && specOf(e).spec.method === "summary"));
         }
         else {
             dialog().showModal();
             setup();
         }
     };
-    function setup(saved, source = sources[0], method = 'summary') {
+    function setup(saved, source = preferred ?? sources[0], method = 'summary', keep = []) {
         stop();
         msg('');
         const cfg = el('controls'), display = el('result');
         cfg.replaceChildren();
         display.replaceChildren();
         el('labProject').textContent = q.title;
+        const review = () => { stop(); dialog().close(); el('steps').querySelectorAll('button')[1].click(); };
         if (!sources.length) {
-            add(display, 'h3', 'Import a table to start');
-            add(display, 'p', 'Return to your project and choose Import data. Try fixtures/quantitative.csv.');
+            add(cfg, 'p', 'Import a table and map your measurement as Number.');
+            button(cfg, 'Review fields or import data', review);
             return;
         }
         if (runs.length) {
@@ -184,15 +189,15 @@ export function lab(book, save) {
         const sourceField = option(cfg, 'Table', (saved ? [source] : sources).map(e => [e.id, e.title + ' · ' + e.id.slice(0, 6)]), source.id);
         sourceField.onchange = () => setup(undefined, events.get(sourceField.value), method);
         const methodField = option(cfg, 'Method', Object.entries(methods), method);
-        methodField.onchange = () => setup(undefined, source, methodField.value);
+        methodField.onchange = () => setup(undefined, source, methodField.value, [x.value, y?.value ?? ""]);
         const inputs = add(cfg, 'section');
         const numeric = cols.map((c, i) => ({ c, i })).filter(o => o.c.type === 'number' && ![recipe.person, recipe.session].includes(o.i)).map(o => [String(o.i), o.c.name]);
-        const all = cols.map((c, i) => [String(i), c.name + ' · ' + c.type]);
-        const factors = all.filter((_, i) => ![recipe.person, recipe.session].includes(i) && cols[i].type !== 'number');
+        const all = cols.map((c, i) => [String(i), c.name + ' · ' + c.type]).sort(([a], [b]) => Number([recipe.person, recipe.session].includes(+a)) - Number([recipe.person, recipe.session].includes(+b)));
+        const factors = all.filter(([k]) => ![recipe.person, recipe.session].includes(+k) && cols[+k].type !== 'number');
         const first = categorical(method) ? all : numeric;
         const second = groups(method) || categorical(method) ? all : numeric;
-        const x = option(inputs, model(method) || groups(method) ? 'Outcome' : 'First variable', [['', 'Choose a field'], ...first], String(stored?.columns[0] ?? first[0]?.[0] ?? ''));
-        const y = method === 'summary' || method === 'frequency' || model(method) ? null : option(inputs, groups(method) ? 'Group' : 'Second variable', [['', 'Choose a field'], ...second], String(stored?.columns[1] ?? (groups(method) ? factors : second).find(c => c[0] !== x.value)?.[0] ?? ''));
+        const x = option(inputs, model(method) || groups(method) ? 'Outcome' : 'First variable', [['', 'Choose a field'], ...first], String(stored?.columns[0] ?? first.find(c => c[0] === keep[0])?.[0] ?? first[0]?.[0] ?? ''));
+        const y = method === 'summary' || method === 'frequency' || model(method) ? null : option(inputs, groups(method) ? 'Group' : 'Second variable', [['', 'Choose a field'], ...second], String(stored?.columns[1] ?? second.find(c => c[0] === keep[1] && c[0] !== x.value)?.[0] ?? (groups(method) ? factors : second).find(c => c[0] !== x.value)?.[0] ?? ''));
         const predictors = new Map();
         if (model(method)) {
             add(inputs, 'h2', 'Predictors · choose 1–5');
@@ -200,7 +205,10 @@ export function lab(book, save) {
                 predictors.set(+i, check(inputs, name, !!stored?.columns.slice(1).includes(+i)));
         }
         const design = option(inputs, 'Observation design', [['independent', 'Independent records'], ['paired', 'Paired · one pair per row'], ['repeated', 'Repeated within person'], ['clustered', 'Clustered records']], stored?.design ?? (isPaired(method) ? 'paired' : 'independent'));
-        const missing = option(inputs, 'Incomplete records', [['strict', 'Stop on missing or invalid'], ['complete', 'Exclude explicitly · complete cases']], stored?.missing);
+        const example = method === 'summary' && src.sha === 'cfb7e12b9ae2dbf537c6bca2adc62d3e7a61740b6f807d6d8e14370b8b2d5f05' && mapping === book.events.find(e => e.key === mapping.key);
+        const missing = option(inputs, 'Incomplete records', [['strict', 'Stop on missing or invalid'], ['complete', 'Exclude explicitly · complete cases']], stored?.missing ?? (example ? 'complete' : 'strict'));
+        if (example)
+            add(inputs, 'p', 'Sample hours · one blank. Complete cases exclude it and retain zero.');
         const extra = details(inputs, 'Inference and display settings');
         const alpha = option(extra, 'Alpha', [['0.01', '0.01 · 99% CI'], ['0.05', '0.05 · 95% CI'], ['0.1', '0.10 · 90% CI']], String(stored?.alpha ?? .05));
         const alt = option(extra, 'Alternative', [['two-sided', 'Two-sided'], ['less', 'Less'], ['greater', 'Greater']], stored?.alternative);
@@ -218,6 +226,9 @@ export function lab(book, save) {
         const confirm = check(inputs, 'I confirm independent units across rows', stored?.confirmed ?? false);
         confirm.parentElement.hidden = isDesc(method);
         const read = () => ({ method, columns: [x.value === '' ? -1 : +x.value, ...(y ? [y.value === '' ? -1 : +y.value] : []), ...[...predictors].filter(([, c]) => c.checked).map(([i]) => i)], design: design.value, alpha: +alpha.value, alternative: alt.value, missing: missing.value, adjust: adj.value, bins: +bins.value, overlay: overlay.checked, reverse: reverse.checked, confirmed: confirm.checked });
+        const hint = add(cfg, 'p', '', 'warn');
+        hint.setAttribute('role', 'status');
+        const fix = button(cfg, 'Review fields or import data', review);
         const run = button(cfg, saved ? 'Reproduce analysis' : 'Run analysis', () => execute(), 'primary');
         const cancel = button(cfg, 'Cancel run', () => { stop(); run.disabled = false; cancel.hidden = true; msg('Cancelled. No result was saved.'); });
         cancel.hidden = true;
@@ -230,6 +241,32 @@ export function lab(book, save) {
             display.replaceChildren();
             msg('');
             const spec = read();
+            const absent = !first.length;
+            const pair = !!y || model(method);
+            const short = pair && !second.some(c => c[0] !== x.value && !([recipe.person, recipe.session].includes(+c[0]) && !isDesc(method)));
+            x.disabled = !!saved || absent;
+            if (absent)
+                x.options[0].text = 'No numeric measurement';
+            if (y)
+                y.disabled = !!saved || short || absent;
+            let reason = '';
+            if (absent)
+                reason = source.title + ' has no numeric measurements. ' + (preferred ? 'Select ' + preferred.title + ' above or choose Frequencies for categories.' : 'Map a measurement as Number or choose Frequencies for categories.');
+            else if (short)
+                reason = groups(method) ? 'Add a separate group field or change method.' : 'Choose a table with two distinct eligible fields or change method.';
+            else if (model(method) && spec.columns.length === 1)
+                reason = 'Select at least one predictor different from the outcome.';
+            else
+                try {
+                    reason = prepare(src.grid, recipe, spec).block;
+                }
+                catch (e) {
+                    reason = e.message;
+                }
+            run.disabled = !!reason;
+            hint.hidden = !reason;
+            hint.textContent = reason;
+            fix.hidden = !reason || (!short && !absent && !/eligible|invalid|blocked/.test(reason));
             adviceBox.replaceChildren();
             recommendations(adviceBox, spec);
             if (saved && stale(saved))

@@ -82,6 +82,10 @@ export function integrate(book, apply) {
             fields.replaceChildren();
             const d = ix.recipe(ix.get(diary.value)), q = ix.recipe(ix.get(ratings.value));
             const cols = (r, type = '') => r.columns.flatMap((c, i) => !type || c.type === type ? [[String(i), c.label]] : []);
+            if (diary.value === ratings.value) {
+                add(fields, 'p', 'Select two different tables here. Use the survey view for a single table.');
+                return;
+            }
             const l = add(fields, 'div', '', 'strip');
             const text = select(l, 'Diary field', cols(d, 'text'), String(prior?.text)), measure = select(l, 'Measure', cols(q, 'number'), String(prior?.measure)), group = select(l, 'Compare groups', [['-1', 'No grouping'], ...cols(q)], String(prior?.group));
             const runs = add(fields, 'div');

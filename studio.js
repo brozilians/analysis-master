@@ -322,6 +322,10 @@ export function studio(book, save) {
         annotate(left, s.id, 'Analytic memo');
         add(right, 'h2', 'Apply a code');
         const pick = select(right, 'Code', [['', 'Choose a code'], ...choices]);
+        if (!choices.length) {
+            pick.disabled = true;
+            button(right, 'Create a code in Codebook', () => codebook());
+        }
         const help = add(right, 'p');
         pick.onchange = () => { help.textContent = pick.value ? code(ix.heads.get(pick.value)).definition : ''; };
         function anchor() {
@@ -336,7 +340,7 @@ export function studio(book, save) {
         button(right, 'Assign code', () => {
             check(pick.value, 'Choose a code.');
             return commit(coded(book, ix.path(pick.value)), 'Code assigned. Selection retained for overlapping coding.');
-        }, 'primary').disabled = d.stale || d.filtered;
+        }, 'primary').disabled = d.stale || d.filtered || !choices.length;
         button(right, 'Code in vivo', () => {
             const span = anchor();
             check(span.quote.trim() && span.quote.length <= 240, 'Select a nonblank in-vivo name up to 240 units.');
@@ -455,6 +459,11 @@ export function studio(book, save) {
                 return commit(revise(b, 'code', edit.title, { ...v, successors, reason: reason.value }, '', edit.key), 'Retired. Review earlier assignments in Retrieve.');
             }
             button(retire, 'Merge into selected', () => { check(target.value, 'Choose a target.'); return end(book, [target.value]); });
+            if (target.options.length < 2) {
+                target.disabled = true;
+                target.parentElement.nextElementSibling.disabled = true;
+                add(retire, 'p', 'Create another code before merging.');
+            }
             const names = [1, 2].map(i => [input(retire, 'New name ' + i), input(retire, 'New definition ' + i)]);
             button(retire, 'Split into two', () => {
                 let b = book;
