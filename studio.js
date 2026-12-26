@@ -208,7 +208,11 @@ export function studio(book, save) {
         const nav = add(stage(), 'div', '', 'qnav');
         function move(doc) { if (locked)
             return; ref = doc; selection = undefined; readerRefresh(); }
-        const doc = select(nav, 'Document', docs.map(e => [e.id, e.title + ' · ' + e.key.slice(0, 5)]), ix.heads.get(s.key).id);
+        const doc = select(nav, 'Document', docs.map(e => {
+            const r = e.kind === 'source' ? ix.src(e).intake : undefined;
+            const item = r?.length === 1 ? r[0] : undefined;
+            return [e.id, [item?.person, item?.episode, item?.wave, item?.kind, e.title, e.key.slice(0, 5)].filter(Boolean).join(' · ')];
+        }), ix.heads.get(s.key).id);
         doc.onchange = () => move(initial(ix.get(doc.value)));
         const rev = select(nav, 'Source revision', revisions.map((e, i) => [e.id, 'v' + (i + 1) + ' · ' + e.at.slice(0, 10) + (ix.current(e) ? ' · latest' : '')]), s.id);
         rev.onchange = () => move(initial(ix.get(rev.value)));

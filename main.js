@@ -68,12 +68,17 @@ async function choose(id) {
         busy = false;
     }
 }
+const lastProject = 'analysis-master:last:' + new URL('./', import.meta.url).pathname;
 function show(b, id, key) {
     if (slot !== id)
         for (const d of document.querySelectorAll('#dock dialog')) {
             d.close();
             document.body.append(d);
         }
+    try {
+        sessionStorage.setItem(lastProject, id);
+    }
+    catch { }
     book = b;
     slot = id;
     guide(b, id);
@@ -327,7 +332,15 @@ el('persist').onclick = async () => { try {
 catch {
     txt('quota', 'Persistence unavailable.');
 } };
-window.onbeforeunload = e => { if (busy || dlg('builder').open || dlg('longitudinal').open || dlg('mixed').open || dlg('editor').open || dlg('studio').open || dlg('lab').open || dlg('review').open || recovery) {
+const pendingPeople = () => el('people').dataset.pending === 'yes';
+document.addEventListener('click', e => {
+    if (pendingPeople() && e.target instanceof Element && e.target.closest('#projects button,#home,#create,#restore,#resetDemo')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        alert('Save your sources or discard the draft before leaving this study.');
+    }
+}, true);
+window.onbeforeunload = e => { if (pendingPeople() || busy || dlg('builder').open || dlg('longitudinal').open || dlg('mixed').open || dlg('editor').open || dlg('studio').open || dlg('lab').open || dlg('review').open || recovery) {
     e.preventDefault();
     e.returnValue = true;
 } };
@@ -336,8 +349,14 @@ async function init() {
         db = await openStore();
         projects = await list(db);
         menu();
-        if (projects.length)
-            await choose(projects[0].slot);
+        if (projects.length) {
+            let last = '';
+            try {
+                last = sessionStorage.getItem(lastProject) || '';
+            }
+            catch { }
+            await choose(projects.find(p => p.slot === last)?.slot || projects[0].slot);
+        }
     }
     catch (e) {
         error(String(e) + ' Save drafts via Download draft.');

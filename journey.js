@@ -1,3 +1,5 @@
+import { people } from './people.js';
+import { append, uuid } from './domain.js';
 import { intake } from './intake.js';
 import { parseFile } from './files.js';
 import { materialize } from './table.js';
@@ -134,6 +136,8 @@ export function journey(b, id, apply) {
     };
     el('survey').replaceChildren();
     const primary = pure ? 'quant' : a[0].trim().toLowerCase() === 'qualitative' ? 'coding' : 'mix';
+    el('people').hidden = pure;
+    people(el('people'), b, apply, a[7] === 'Repeated waves', (a[8] || '').split(',').map(x => x.trim()).filter(Boolean), primary === 'coding');
     const options = entries.filter(x => x.e.kind === 'integration' && !x.reason);
     const combined = primary === 'mix' && survey(b, apply, id);
     const handlers = new Map();
@@ -171,9 +175,14 @@ export function journey(b, id, apply) {
         handlers.get(primary)();
     }
     const names5 = ['Study setup', 'Load data', 'Codebook', 'Analyse', 'Evaluate'];
-    const status = [q.text ? 'Question saved' : 'Add question', ix.list('source').length + ix.list('note').length + ' sources', pure ? 'Optional' : codes.length + ' active codes', entries.length + ' saved results', entries.filter(x => x.reason).length + ' flagged'];
+    const findings = entries.filter(x => x.reason !== 'No linked evidence');
+    const status = [q.text ? 'Question saved' : 'Add question', ix.list('source').length + ix.list('note').length + ' sources', pure ? 'Optional' : codes.length + ' active codes', findings.length + ' saved results', findings.filter(x => x.reason).length + ' flagged'];
     const tips = ['Check the question and design. Use Edit study to review or import the protocol.', 'Choose files, check the preview and save your entries.', 'Define what counts before coding passages.', primary === 'mix' ? 'Match each measure to the same person’s words.' : primary === 'quant' ? 'Check the sample and exclusions before interpreting a result.' : 'Select text, assign a code and review the exact passage.', 'Check discrepancies, assumptions and source links before export.'];
     function go(n, focus = true) {
+        if (focus && step === 2 && n !== 2 && el('people').dataset.pending === 'yes') {
+            alert('Save your reviewed sources or remove the draft cards before continuing.');
+            return;
+        }
         if (focus || n !== 4)
             undock();
         if (n === 5)
@@ -206,33 +215,100 @@ export function journey(b, id, apply) {
         }
     }
     el('skipCode').textContent = pure ? 'Quantitative study · no codes required. Continue to Analyse.' : 'Browse the current definitions. Edits retain previous revisions.';
+    const top = el('book15'), exchangeButton = el('exchange13');
+    top.replaceChildren();
+    top.className = 'pairs15';
+    const shelf = add(top, 'article'), guide = add(top, 'article');
+    add(shelf, 'h2', 'Codebook');
+    add(shelf, 'p', codes.length ? 'Project book · ' + codes.length + ' active codes. Coding and exports use this version.' : 'Start blank, import a book or explore a fictional example.');
+    const view = add(shelf, 'button', codes.length ? 'View project book' : 'Start blank');
+    view.onclick = () => { if (codes.length)
+        field('lookup').focus();
+    else
+        el('manage').click(); };
+    view.className = 'primary';
+    shelf.append(exchangeButton);
+    el('exchange13').textContent = 'Import or export codebook';
+    if (!codes.length) {
+        const example = add(shelf, 'details');
+        add(example, 'summary', 'Fictional starter · After practice');
+        add(example, 'p', 'Adds four editable definitions across two themes. No evidence or assignments will be created.');
+        const use = add(example, 'button', 'Use fictional starter'), message = add(example, 'p');
+        use.onclick = async () => {
+            use.disabled = true;
+            try {
+                let next = b;
+                const reason = 'Fictional starter · After practice';
+                for (const [title, color, pairs] of [
+                    ['Practice experience', 'Teal', [['Mastery', 'A skill feels more manageable.', 'Specific progress', 'Winning alone', 'My serve is more consistent.'], ['Challenge', 'Effort or difficulty during practice.', 'A demanding task', 'Time alone', 'I struggled to keep pace.']]],
+                    ['Recovery experience', 'Plum', [['Rest', 'A sense of feeling restored.', 'Explicit energy or calm', 'Sleep duration alone', 'I woke feeling rested.'], ['Fatigue', 'Lingering tiredness.', 'An explicit description of tiredness', 'A low score alone', 'My legs felt heavy all morning.']]]
+                ]) {
+                    const framework = uuid();
+                    if (ix.list('theme').some(e => e.title.toLowerCase() === title.toLowerCase()))
+                        throw Error('A matching theme exists. Import a reviewed template instead.');
+                    next = append(next, 'theme', framework, title, JSON.stringify({ description: reason, reason, links: [] }));
+                    for (const [name, definition, include, exclude, example] of pairs)
+                        next = append(next, 'code', uuid(), name, JSON.stringify({ definition, include, exclude, example, framework, color, parent: '', successors: [], origin: null, reason, provenance: { author: 'Fictional example', version: '1', reference: 'Illustrative only' } }));
+                }
+                if (!await apply(next))
+                    throw Error('Unable to save the starter.');
+            }
+            catch (e) {
+                message.textContent = String(e);
+                use.disabled = false;
+            }
+        };
+    }
+    add(guide, 'h2', 'Method guidance');
+    const methods = ['Choose a reading lens', 'Thematic analysis', 'Grounded theory', 'IPA', 'Content analysis', 'Narrative analysis', 'Framework analysis', 'Discourse analysis'];
+    const advice = ['Optional prompts for your reading. No automatic analysis or project changes.', 'Look for patterned meaning and note your role in interpreting it. Agreement scoring is optional.', 'Compare new incidents with earlier examples and memo exceptions.', 'Read one person’s account in detail before comparing cases.', 'Define a common unit and coding rules before counting.', 'Preserve sequence and turning points across the whole account.', 'Map each case to a shared framework and retain links to passages.', 'Attend to language choices, context and who is speaking.'];
+    const lens = add(guide, 'select');
+    lens.setAttribute('aria-label', 'Method guidance');
+    methods.forEach(t => add(lens, 'option', t));
+    const hint = add(guide, 'p', advice[0]);
+    hint.setAttribute('aria-live', 'polite');
+    lens.onchange = () => hint.textContent = advice[lens.selectedIndex];
     const filters = el('themes13');
     filters.replaceChildren();
-    for (const e of codes.filter(x => !value(x).parent)) {
-        add(filters, 'button', e.title).onclick = () => { field('lookup').value = e.title; cards(); };
+    let selectedGroup = '';
+    function groupOf(e) {
+        let c = value(e), root = e;
+        while (c.parent) {
+            root = ix.heads.get(c.parent);
+            c = value(root);
+        }
+        return ix.heads.get(c.framework || '') || root;
     }
-    add(filters, 'button', 'All codes').onclick = () => { field('lookup').value = ''; cards(); };
+    for (const [key, title] of new Map([['', 'All codes'], ...codes.map(e => [groupOf(e).key, groupOf(e).title])])) {
+        const btn = add(filters, 'button', title + ' · ' + codes.filter(e => !key || groupOf(e).key === key).length);
+        btn.setAttribute('aria-pressed', String(!key));
+        btn.onclick = () => { selectedGroup = key; for (const x of filters.children)
+            x.setAttribute('aria-pressed', String(x === btn)); cards(); };
+    }
     function cards() {
         const root = el('cards');
         root.replaceChildren();
         for (const e of codes) {
-            const c = value(e), group = ix.heads.get(c.parent || c.framework || '')?.title || 'Independent code';
-            if (![e.title, c.definition, group].join(' ').toLowerCase().includes(field('lookup').value.toLowerCase()))
+            const c = value(e), group = groupOf(e);
+            if (selectedGroup && group.key !== selectedGroup)
+                continue;
+            if (![e.title, c.definition, group.title, c.include, c.exclude, c.example].join(' ').toLowerCase().includes(field('lookup').value.toLowerCase()))
                 continue;
             const box = add(root, 'article');
             box.className = c.color;
-            add(box, 'h2', group + ' · v' + b.events.filter(x => x.key === e.key).length);
-            add(box, 'h3', e.title);
-            add(box, 'p', c.definition);
-            for (const [k, v] of [['Include', c.include], ['Exclude', c.exclude], ['Example', c.example], ['Reference', c.provenance?.reference]])
+            const d = add(box, 'details'), summary = add(d, 'summary');
+            add(summary, 'strong', e.title);
+            add(summary, 'small', (group === e ? 'Independent' : group.title) + ' · v' + b.events.filter(x => x.key === e.key).length);
+            add(d, 'p', c.definition);
+            for (const [k, v] of [['Example', c.example], ['Include', c.include], ['Exclude', c.exclude], ['Reference', c.provenance?.reference], ['Decision', c.reason]])
                 if (v) {
-                    add(box, 'b', k);
-                    add(box, 'p', v);
+                    add(d, 'b', k);
+                    add(d, 'p', v);
                 }
-            add(box, 'button', 'Edit ' + e.title).dataset.edit = e.id;
+            add(d, 'button', 'Edit ' + e.title).dataset.edit = e.id;
         }
         if (!root.children.length)
-            add(root, 'p', codes.length ? 'No matching codes.' : 'Add your first definition or import a version 2 codebook.');
+            add(root, 'p', codes.length ? 'No matching codes. Clear your search or choose All codes.' : 'Add your first definition or import a book above.');
     }
     field('lookup').value = '';
     field('lookup').oninput = cards;
@@ -361,9 +437,9 @@ export function journey(b, id, apply) {
     }
     const checks = el('checks');
     checks.replaceChildren();
-    if (!entries.length)
+    if (!findings.length)
         add(checks, 'p', 'No findings yet. Save a theme, statistical result or joint display in Analyse.');
-    for (const { e, reason } of entries) {
+    for (const { e, reason } of findings) {
         const box = add(checks, 'article');
         add(box, 'b', e.title);
         add(box, 'p', reason || { theme: 'Check exact excerpts and negative cases', analysis: 'Check eligibility, design and assumptions', panel: 'Check alignment and missing periods', integration: value(e).stance + ' · ' + value(e).note }[e.kind]);
