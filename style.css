@@ -361,3 +361,10 @@ body:has(#intro:not([hidden])) :is(#steps,#home){display:none}
 #cards .Blue{border-left-color:#4279a9}
 #cards .Rose{border-left-color:#b04c60}
 @media(max-width:800px){#people article section{display:block}#people article section details{margin:8px 0}}
+.review16,.rate16{background:#f1f8f7;color:#163b3c;border:1px solid #bbd8d2;border-radius:14px;padding:18px;overflow-wrap:anywhere}
+dialog.rate16{width:min(620px,94vw);max-height:90vh;overflow:auto;margin:auto}
+.rate16::backdrop{background:#142e37}
+.rate16 button,.review16 button,#stage td button{margin:4px}
+.review16 input,.rate16 select,.rate16 input{max-width:100%;min-width:0}
+#stage blockquote,.rate16 blockquote{white-space:pre-wrap;overflow-wrap:anywhere}
+#stage td button{background:#d6f2e7;color:#13453c;min-width:42px}

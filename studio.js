@@ -1,8 +1,8 @@
-import { agreement } from './agreement.js';
+import { score, agreement } from './agreement.js';
 import { template, parseTemplate, blank } from './exchange.js';
 import { append, pack, uuid, digest } from './domain.js';
 import { roles, colors, categories, kinds, fromBook, exact, summary, value, sameDoc } from './qual.js';
-import { requireOK as check } from './table.js';
+import { cell, requireOK as check } from './table.js';
 const el = (id) => document.getElementById(id);
 function add(p, k, text = '', cls = '') {
     const n = document.createElement(k);
@@ -69,7 +69,8 @@ function attribution(p, v = blank()) {
 function quote(p, a) { return add(p, 'blockquote', a.quote); }
 function sourceLabel(ix, a) {
     const d = ix.resolve(a);
-    return [d.label, d.person && 'ID ' + d.person, d.session && 'Session ' + d.session].filter(Boolean).join(' · ');
+    const meta = a.map ? ix.src(ix.get(a.source)).intake?.[a.row] : null;
+    return [d.label, d.person && 'ID ' + d.person, ...(meta ? [meta.episode, meta.wave, meta.item || meta.entry] : [d.session && 'Session ' + d.session])].filter(Boolean).join(' · ');
 }
 function download(name, data) {
     const n = document.createElement('a');
@@ -155,7 +156,7 @@ export function studio(book, save) {
         stage().replaceChildren();
         tell('');
         el('studyName').textContent = ix.heads.get(book.question).title;
-        for (const name of ['Read & code', 'Codebook', 'Retrieve', 'Themes', 'Compare', 'Memos', 'Export']) {
+        for (const name of ['Read & code', 'Codebook', 'Results', 'Retrieve', 'Themes', 'Compare', 'Memos', 'Export']) {
             const btn = button(tools, name, () => draw(name));
             if (tab === name)
                 btn.setAttribute('aria-current', 'page');
@@ -166,6 +167,8 @@ export function studio(book, save) {
             reader();
         if (tab === 'Codebook')
             codebook();
+        if (tab === 'Results')
+            results();
         if (tab === 'Retrieve')
             retrieve();
         if (tab === 'Themes')
@@ -589,6 +592,8 @@ export function studio(book, save) {
         button(root, 'Back to comparisons', () => draw('Compare'));
         add(root, 'h2', 'Two-rater agreement');
         add(root, 'p', 'Use only for independent nominal decisions under a shared codebook and fixed units. Reflexive thematic analysis does not require agreement. Use memos to explore differing interpretations.');
+        independent(root);
+        add(root, 'h3', 'Already rated a table?');
         const help = group(root, 'Prepare the ratings table');
         add(help, 'p', 'Import one row per agreed unit in Data sources. Use distinct text fields for unit ID, verbatim text and each rater. Use exact active code titles, UNCODED for an explicit absence, or an empty cell for missing. Never align different extracts by position. Try fixtures/ratings.csv with fixtures/framework.json.');
         const history = ix.list('agreement').reverse();
@@ -703,6 +708,265 @@ export function studio(book, save) {
             h.focus();
         }
     }
+    function evidence() {
+        return decisions.filter(e => !ix.status(e).length).map(e => {
+            const a = assign(e), d = ix.resolve(a);
+            const meta = a.map ? (ix.src(ix.get(a.source)).intake?.[a.row]) : null;
+            return { a, id: e.id, c: a.codes[0], who: d.person.trim() ? d.person : '', wave: String(meta?.wave || ''), where: [d.label, meta?.episode, meta?.wave, meta?.item || meta?.entry, '[' + a.start + ', ' + a.end + ')'].filter(Boolean).join(' · ') };
+        });
+    }
+    function results() {
+        const root = stage(), items = evidence(), waves = new Set(), people = new Set();
+        const observations = [];
+        for (const s of ix.list('source')) {
+            const m = ix.heads.get('map-' + s.id), r = ix.recipe(m), data = ix.src(s);
+            if (r.person < 0)
+                continue;
+            const cols = r.columns.flatMap((c, j) => c.type === 'text' && j !== r.person && j !== r.session ? [j] : []);
+            data.grid.rows.forEach((row, i) => {
+                const read = (j) => cell(row[j], r.columns[j], r.decimal).value;
+                const who = String(read(r.person) ?? ''), f = r.filter;
+                if (!who.trim() || f && (read(f.field) === null || String(read(f.field)) !== f.equals))
+                    return;
+                const wave = String(data.intake?.[i]?.wave || '');
+                people.add(who);
+                if (wave)
+                    waves.add(wave);
+                observations.push({ who, wave, text: cols.some(j => typeof row[j] === 'string' && String(row[j]).trim() !== '') });
+            });
+        }
+        add(root, 'h2', 'Where does the evidence appear?');
+        const bar = add(root, 'div', '', 'row'), wave = select(bar, 'Wave', [['', 'All waves'], ...byName([...waves])]);
+        const person = select(bar, 'Participant', [['', 'All participants'], ...byName([...people])]);
+        const focus = select(bar, 'Direct code', [['', 'All codes'], ...active.map(e => [e.id, label(e)])]);
+        const view = add(root, 'div'), passages = add(root, 'div');
+        function render() {
+            view.replaceChildren();
+            const rows = items.filter(x => (!wave.value || x.wave === wave.value) && (!person.value || person.value === x.who));
+            const obs = observations.filter(x => !wave.value || x.wave === wave.value);
+            const codes = active.filter(e => !focus.value || focus.value === e.id);
+            const filtered = rows.filter(x => !focus.value || x.c === focus.value);
+            const ids = [...people].filter(x => !person.value || person.value === x);
+            function show(list, title, move = true) {
+                passages.replaceChildren();
+                const h = add(passages, 'h3', title + ' · ' + list.length + ' assignments');
+                h.tabIndex = -1;
+                if (!list.length)
+                    add(passages, 'p', 'No current coding in this selection. Choose Read & code to assign passages.');
+                if (move)
+                    h.focus();
+                let start = 0;
+                function page() {
+                    for (const x of list.slice(start, start + 20)) {
+                        const box = add(passages, 'article');
+                        add(box, 'strong', (x.who || 'No participant ID') + ' · ' + label(ix.get(x.c)));
+                        add(box, 'p', x.where);
+                        quote(box, x.a);
+                        button(box, 'Open in transcript', () => inspect(x.a));
+                    }
+                    start += 20;
+                    if (start < list.length) {
+                        const more = button(passages, 'Show more passages', () => { more.remove(); page(); });
+                    }
+                }
+                page();
+            }
+            add(view, 'p', filtered.length + ' of ' + rows.length + ' current assignments in scope · ' + new Set(filtered.map(x => x.who).filter(Boolean)).size + ' identified participants · ' + (decisions.length - items.length) + ' stale or excluded across the project.');
+            add(view, 'p', 'Each direct assignment counts once, including overlaps. No parent totals. Frequency does not establish importance. Unidentified passages appear below only.');
+            const strip = add(view, 'div', '', 'row');
+            for (const c of codes) {
+                const matches = rows.filter(x => x.c === c.id);
+                button(strip, c.title + ' · ' + matches.length, () => show(matches, label(c)));
+            }
+            add(view, 'h3', 'Participants × codes');
+            add(view, 'p', '— No nonblank mapped text observed in this wave. 0 Text present without this code, possibly unread. Select a count to inspect it. Rows follow first appearance across imported sources.');
+            const area = add(view, 'div', '', 'scroll');
+            area.tabIndex = 0;
+            const table = add(area, 'table'), tr = add(table, 'tr');
+            for (const t of ['Participant', ...codes.map(e => e.title)])
+                add(tr, 'th', t);
+            const seen = new Set(), trend = group(view, 'Code discovery in row order');
+            add(trend, 'p', 'First appearance of direct codes in the displayed participant order. Order affects the result. This cannot establish theoretical saturation.');
+            const present = new Set(obs.filter(o => o.text).map(o => o.who));
+            let i = 0;
+            function next() {
+                const end = Math.min(i + Math.min(40, Math.floor(2000 / Math.max(1, codes.length))), ids.length);
+                for (; i < end; i++) {
+                    const id = ids[i], line = add(table, 'tr'), mine = filtered.filter(x => x.who === id);
+                    add(line, 'th', id).scope = 'row';
+                    for (const c of codes) {
+                        const matches = mine.filter(x => x.c === c.id), td = add(line, 'td');
+                        if (matches.length)
+                            button(td, String(matches.length), () => show(matches, id + ' · ' + label(c))).setAttribute('aria-label', id + ' · ' + c.title + ' · ' + matches.length);
+                        else
+                            td.textContent = present.has(id) || mine.length ? '0' : '—';
+                    }
+                    const fresh = mine.filter(x => !seen.has(x.c));
+                    for (const x of fresh)
+                        seen.add(x.c);
+                    if (fresh.length)
+                        button(trend, id + ' · ' + new Set(fresh.map(x => x.c)).size + ' new · ' + seen.size + ' / ' + codes.length + ' cumulative', () => show(fresh, id + ' · newly observed codes'));
+                    else
+                        add(trend, 'p', id + ' · ' + (present.has(id) ? '0 new' : 'no text') + ' · ' + seen.size + ' / ' + codes.length);
+                }
+                more.hidden = i >= ids.length;
+            }
+            const more = button(view, 'More participants', next);
+            next();
+            if (!ids.length)
+                add(view, 'p', 'No participant IDs mapped. Inspect the source passages below or review the participant field in Load data.');
+            const themes = group(view, 'Theme evidence · ' + ix.list('theme').length);
+            for (const t of ix.list('theme')) {
+                add(themes, 'h3', t.title + (ix.status(t).length ? ' · review changes' : ''));
+                for (const role of roles) {
+                    const links = value(t).links.filter(l => l.stance === role);
+                    const found = filtered.filter(x => links.some(l => l.assignment === x.id));
+                    button(themes, role + ' · ' + found.length, () => show(found, t.title + ' · ' + role));
+                }
+            }
+            const pairs = group(view, 'Codes on the same passage');
+            add(pairs, 'p', 'Same source revision, row, field and exact boundaries. Each span counts once per pair. Includes partners of the selected code.');
+            const spans = new Map(), both = new Map();
+            for (const x of rows) {
+                const a = x.a, k = JSON.stringify([a.source, a.map, a.row, a.col, a.start, a.end]);
+                if (!spans.has(k))
+                    spans.set(k, []);
+                spans.get(k).push(x);
+            }
+            for (const span of spans.values()) {
+                const keys = [...new Set(span.map(x => x.c))].sort();
+                for (const [j, k] of keys.entries())
+                    for (const l of keys.slice(j + 1)) {
+                        if (focus.value && ![k, l].includes(focus.value))
+                            continue;
+                        const pair = k + '|' + l;
+                        if (!both.has(pair))
+                            both.set(pair, []);
+                        both.get(pair).push(span);
+                    }
+            }
+            if (!both.size)
+                add(pairs, 'p', 'No shared spans.');
+            for (const [key, sets] of [...both].sort((a, b) => b[1].length - a[1].length).slice(0, 50)) {
+                const keys = key.split('|'), title = keys.map(k => ix.get(k).title).join(' × ');
+                button(pairs, title + ' · ' + sets.length + ' / ' + spans.size + ' coded spans', () => show(sets.flat().filter(x => keys.includes(x.c)), title));
+            }
+            if (both.size > 50)
+                add(pairs, 'p', 'Top 50 pairs shown. Filter by code to narrow.');
+            show(filtered, 'Passages', false);
+        }
+        wave.onchange = person.onchange = focus.onchange = render;
+        render();
+    }
+    function independent(root) {
+        const panel = add(root, 'section', '', 'review16');
+        add(panel, 'h3', 'Review the same passages independently');
+        add(panel, 'p', 'Give each coder a copy of the same synthetic project backup. Each chooses one direct code per fixed span and downloads a separate rating file. Compare both files here. The screen hides previous labels during rating. Anyone with project access can inspect prior coding. Independence requires separate work.');
+        const unique = new Map();
+        for (const { a } of evidence()) {
+            const { source, map, row, col, start, end, quote } = a;
+            unique.set(JSON.stringify([source, map, row, col, start, end]), { source, map, row, col, start, end, quote });
+        }
+        const units = [...unique.values()], codes = active.map(e => e.id);
+        add(panel, 'p', units.length + ' shared units · ' + codes.length + ' code revisions · current included spans only. Identical boundaries collapse. This checks classification on selected excerpts, not segmentation or uncoded material.');
+        if (!units.length || !codes.length || units.length > 200 || active.some(c => ix.status(c).length)) {
+            add(panel, 'p', 'Use 1–200 distinct current passages and a current codebook. For other units use the table below.');
+            return;
+        }
+        const spec = { format: 'AM-ratings-1', project: book.id, codes, units }, fingerprint = digest(JSON.stringify(spec));
+        const options = [['', 'Unreviewed'], ['-', 'Skip · missing'], ['UNCODED', 'Reviewed · no code'], ...active.map(c => [c.id, label(c)])];
+        const name = (id) => options.find(x => x[0] === id)[1];
+        const list = group(panel, 'Check units and codebook revisions');
+        for (const c of active)
+            add(list, 'p', label(c) + ' · ' + c.id);
+        units.forEach((a, i) => add(list, 'p', (i + 1) + ' · ' + sourceLabel(ix, a) + ' · ' + a.start + '–' + a.end + ' · ' + a.quote.slice(0, 120)));
+        button(panel, 'Rate independently', () => {
+            const screen = add(document.body, 'dialog', '', 'rate16');
+            screen.onclose = () => screen.remove();
+            screen.showModal();
+            const alias = input(screen, 'Coder alias'), answers = units.map(() => ''), box = add(screen, 'div');
+            let i = 0;
+            function paint() {
+                box.replaceChildren();
+                const a = units[i];
+                add(box, 'h2', 'Passage ' + (i + 1) + ' of ' + units.length);
+                add(box, 'p', answers.filter(Boolean).length + ' completed including skips · close discards unsaved ratings.');
+                quote(box, a);
+                const pick = select(box, 'Your rating', options, answers[i]), hint = add(box, 'p');
+                function update() {
+                    answers[i] = pick.value;
+                    hint.textContent = codes.includes(pick.value) ? code(ix.get(pick.value)).definition : '';
+                    done.disabled = !answers.every(Boolean) || !alias.value.trim() || alias.value.length > 80;
+                    next.disabled = !answers[i] || i === units.length - 1;
+                    box.querySelector('p').textContent = answers.filter(Boolean).length + ' completed including skips · close discards unsaved ratings.';
+                }
+                const prev = button(box, 'Previous unit', () => { i--; paint(); });
+                prev.disabled = !i;
+                const next = button(box, 'Next unit', () => { i++; paint(); });
+                const done = button(box, 'Download my ratings', async () => {
+                    const file = { fingerprint: await fingerprint, alias: alias.value.trim(), answers };
+                    download('ratings-' + uuid(), file);
+                    screen.close();
+                }, 'primary');
+                pick.onchange = alias.oninput = update;
+                update();
+                if (alias.value)
+                    pick.focus();
+            }
+            paint();
+            button(screen, 'Discard and close', () => screen.close());
+        }, 'primary');
+        function file(title) {
+            const l = add(panel, 'label', title), f = add(l, 'input');
+            f.type = 'file';
+            f.accept = '.json';
+            f.onchange = () => out.replaceChildren();
+            return f;
+        }
+        const first = file('First rating file'), second = file('Second rating file');
+        const confirm = tick(panel, 'These two people rated independently before discussing their decisions.');
+        confirm.onchange = () => out.replaceChildren();
+        async function read(f) {
+            const blob = f.files?.[0];
+            check(blob && blob.size <= 100000, 'Choose a completed rating file under 100 KB for each coder.');
+            const { fingerprint: key, alias, answers } = JSON.parse(await blob.text());
+            check(key === await fingerprint, 'Different project, passages or codebook. Use the same backup for both coders.');
+            check(typeof alias === 'string' && alias.trim() && alias.length <= 80 && Array.isArray(answers) && answers.length === units.length && answers.every(x => x && options.some(o => o[0] === x)), 'Unknown or unfinished ratings. Complete each unit or explicitly skip it.');
+            return { alias: alias.trim(), answers: answers };
+        }
+        button(panel, 'Reveal differences', async () => {
+            out.replaceChildren();
+            check(confirm.checked, 'Confirm independent work before comparing.');
+            const files = [first.files?.[0], second.files?.[0]];
+            const [a, b] = await Promise.all([read(first), read(second)]);
+            check(a.alias.normalize('NFKC').toLowerCase() !== b.alias.normalize('NFKC').toLowerCase(), 'Choose different coders.');
+            const pairs = a.answers.map((x, i) => [x === '-' ? null : x, b.answers[i] === '-' ? null : b.answers[i]]);
+            const x = score(pairs), key = await fingerprint;
+            check(confirm.checked && files[0] === first.files?.[0] && files[1] === second.files?.[0], 'Files changed. Compare again.');
+            add(out, 'h3', x.n + ' / ' + x.total + ' paired · ' + x.matches + ' matches · κ ' + (x.kappa === null ? 'undefined' : x.kappa.toFixed(3)));
+            add(out, 'p', 'Raw agreement ' + (x.n ? (100 * x.observed).toFixed(1) + '%' : 'undefined') + ' · ' + (x.total - x.n) + ' skipped by either coder. No code is a category. κ is undefined without pairs or when expected agreement is 100%. Prevalence matters.');
+            const decisions = [];
+            pairs.forEach(([l, r], i) => {
+                const title = 'Unit ' + (i + 1) + ' · ' + a.alias + ' / ' + name(a.answers[i]) + ' · ' + b.alias + ' / ' + name(b.answers[i]);
+                const diff = l && r && l !== r;
+                const d = group(out, title);
+                d.open = !!diff;
+                add(d, 'p', sourceLabel(ix, units[i]) + ' · ' + units[i].start + '–' + units[i].end);
+                quote(d, units[i]);
+                if (diff)
+                    decisions.push({ unit: i + 1, choice: select(d, 'Resolution ' + (i + 1), [['', 'Unresolved'], ...options.slice(2)]), note: input(d, 'Reason ' + (i + 1)) });
+            });
+            function record() {
+                const resolution = decisions.map(({ unit, choice, note }) => ({ unit, decision: choice.value, reason: note.value.trim() }));
+                check(resolution.every(d => !d.decision || d.reason), 'Add a reason for each resolution.');
+                return { ...spec, fingerprint: key, first: a, second: b, results: x, resolution, labels: active.map(c => label(c)) };
+            }
+            add(out, 'p', 'Resolutions are separate decisions. Original ratings, project coding and agreement remain unchanged. Export includes exact quotes. Saved snapshots remain historical in Memos.');
+            button(out, 'Export review', () => download('independent-review', record()));
+            button(out, 'Save review snapshot', () => commit(revise(book, 'memo', 'Independent review · ' + a.alias + ' / ' + b.alias, { category: 'Decision', body: JSON.stringify(record()) }, ix.heads.get(book.question).id), 'Review preserved in Memos.'));
+        });
+        const out = add(panel, 'div');
+    }
     function compare() {
         button(stage(), 'Two-rater agreement', compareRatings);
         const s = summary(ix), themes = ix.list('theme');
@@ -742,8 +1006,26 @@ export function studio(book, save) {
             items.replaceChildren();
             for (const m of ix.list('memo').reverse().filter(m => m.text.toLowerCase().includes(search.value.toLowerCase()))) {
                 const e = ix.get(m.target), v = value(m);
-                add(items, 'h2', v.category + ' · ' + e.title);
-                add(items, 'pre', v.body);
+                if (m.title.startsWith('Independent review · ')) {
+                    try {
+                        const rec = JSON.parse(v.body);
+                        check(rec.format === 'AM-ratings-1' && rec.project === book.id && Array.isArray(rec.units) && rec.units.length <= 200, 'Invalid snapshot');
+                        const text = rec.resolution.map((r) => 'Unit ' + r.unit + ' · ' + (!r.decision ? 'Unresolved' : r.decision === 'UNCODED' ? 'No code' : rec.labels[rec.codes.indexOf(r.decision)]) + ' · ' + r.reason);
+                        const stats = rec.results;
+                        add(items, 'h2', m.title);
+                        add(items, 'p', 'Historical snapshot · ' + stats.matches + ' matches / ' + stats.n + ' paired of ' + stats.total + ' · κ ' + (stats.kappa === null ? 'undefined' : Number(stats.kappa).toFixed(3)));
+                        for (const t of text)
+                            add(items, 'p', t);
+                        button(items, 'Download original review', () => download('historical-review', rec));
+                    }
+                    catch {
+                        add(items, 'pre', v.body);
+                    }
+                }
+                else {
+                    add(items, 'h2', v.category + ' · ' + e.title);
+                    add(items, 'pre', v.body);
+                }
                 add(items, 'code', m.at + ' · ' + e.id);
                 if (ix.status(m).length)
                     add(items, 'p', 'Linked revision needs review', 'warn');
